@@ -22,5 +22,5 @@ jobs:
           registry-url: 'https://registry.npmjs.org'
       - name: The tag has to match the version in package.json
         run: test "v$(node -p "require('./package.json').version")" = "$GITHUB_REF_NAME"
-      - run: npm install
+      - run: npm ci
       - run: npm publish --access public

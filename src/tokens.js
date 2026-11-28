@@ -21,7 +21,22 @@ const DEFAULTS = {
 
 let config = { ...DEFAULTS }
 
-// Change what counts as what. Pass only the groups to change, e.g. { space: ['--gap-'] }.
+/**
+ * Override which CSS custom-property prefixes Scootch treats as spacing, font sizes, etc.
+ * Pass only the groups you want to change — the rest keep their defaults.
+ * @param {{
+ *   space?: string[],
+ *   fontSize?: string[],
+ *   lineHeight?: string[],
+ *   weight?: string[],
+ *   tracking?: string[],
+ *   radius?: string[],
+ *   borderWidth?: string[],
+ *   notColour?: string[],
+ *   internal?: string[],
+ *   typeClass?: RegExp,
+ * }} [next]
+ */
 export function configure(next = {}) {
   config = { ...DEFAULTS, ...next }
   names = null

@@ -31,7 +31,11 @@ const subscribe = (l) => (listeners.add(l), () => listeners.delete(l))
 
 const COLOUR = /^(#([0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$|(rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\()/i
 
-// What a schema entry is: number, toggle, colour, text, choice, action or group
+/**
+ * What a schema entry is — the control kind Scootch renders for it.
+ * @param {any} spec  A schema entry: a bare value, `{ value, options?, min?, max?, … }`, a function, or a nested object.
+ * @returns {'number' | 'toggle' | 'colour' | 'text' | 'choice' | 'action' | 'group' | null}
+ */
 export function kindOf(spec) {
   if (typeof spec === 'function') return 'action'
   if (typeof spec === 'boolean') return 'toggle'
@@ -64,7 +68,11 @@ const signature = (schema) => JSON.stringify(schema, (_, v) => (typeof v === 'fu
 const setIn = (obj, [key, ...rest], value) => ({ ...obj, [key]: rest.length ? setIn(obj[key] ?? {}, rest, value) : value })
 const getIn = (obj, path) => path.reduce((o, k) => o?.[k], obj)
 
-// Every value that differs from the code's default: [{ key: 'shadow.y', from, to }]
+/**
+ * Every value in `group` that differs from its default.
+ * @param {{ defaults: Object, values: Object }} group
+ * @returns {{ key: string, from: any, to: any }[]}  One entry per changed leaf, keyed by dot-separated path (e.g. `'shadow.y'`).
+ */
 export function changesOf(group, defaults = group.defaults, values = group.values, prefix = []) {
   const out = []
   for (const key of Object.keys(defaults)) {
@@ -96,6 +104,18 @@ export function resetControls(name) {
 // For the panel: every group on the page, in the order they mounted
 export const useControlGroups = () => useSyncExternalStore(subscribe, () => snapshot, () => NONE)
 
+/**
+ * Declare values for Scootch to show as a panel section, so you can tune them live.
+ * In production builds this registers nothing and returns the defaults.
+ * @template {Object} S
+ * @param {string} name  Section heading in the panel.
+ * @param {S} schema  One key per control. Bare values (`42`, `true`, `'#fff'`, `'hello'`) work
+ *   as shorthand; for a number with bounds use `{ value: 12, min: 0, max: 40, unit: 'px' }`;
+ *   for a dropdown use `{ value: 'soft', options: ['soft', 'hard'] }`; a function becomes a button.
+ * @param {{ ref?: import('react').RefObject<Element> }} [options]  Pass `ref` to tie the section
+ *   to an element — it shows only while that element (or something inside it) is selected.
+ * @returns {Object}  Live values, shaped like the defaults. Use as `const { blur, on } = useControls(…)`.
+ */
 export function useControls(name, schema, { ref } = {}) {
   const key = signature(schema)
   const defaults = useMemo(() => defaultsOf(schema), [key]) // eslint-disable-line react-hooks/exhaustive-deps

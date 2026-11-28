@@ -4,7 +4,6 @@
 //
 // It goes by the window's width, because that is what the CSS goes by. A docked panel narrows the page
 // but not the window, so the page keeps its breakpoint: `page` is the width the page actually has.
-import { useEffect, useState } from 'react'
 import { tokenNames } from './tokens'
 
 const UNIT = { px: 1, em: 16, rem: 16 }
@@ -91,14 +90,14 @@ export function breakpointRange(b) {
 }
 export const breakpointLabel = (b) => `${b.name ? `${b.name} · ` : ''}${breakpointRange(b)}`
 
-// Kept up to date as the window is resized (and as a docked panel narrows the page: pass what changes it)
-export function useBreakpoint(...deps) {
-  const [b, setB] = useState(null)
-  useEffect(() => {
-    const read = () => setB(currentBreakpoint())
-    read()
-    window.addEventListener('resize', read)
-    return () => window.removeEventListener('resize', read)
-  }, deps) // eslint-disable-line react-hooks/exhaustive-deps
-  return b
+// What a note records about where it was written: the breakpoint, the window's width, and the page's
+// width when a docked panel or the rulers left it less (null otherwise, so an update clears an old one)
+export function noteWhere() {
+  const b = currentBreakpoint()
+  return { breakpoint: breakpointLabel(b), width: b.width, pageWidth: b.page < b.width ? b.page : null }
 }
+
+// The same as a line of a note's text, for an agent reading it: "   at: l · 1440 and up (window 1500 wide)".
+// null for a note saved before notes recorded it.
+export const atLine = (w) =>
+  w?.breakpoint ? `   at: ${w.breakpoint} (window ${w.width} wide${w.pageWidth ? `, page ${w.pageWidth}` : ''})` : null

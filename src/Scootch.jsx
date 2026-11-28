@@ -10,8 +10,8 @@
 // The tools' shortcuts are all Shift and a letter (⇧D, ⇧R, and ⇧G when there are grids), so they never fire while you type.
 //   Dock    – the panel can sit beside the page, like the browser's inspect panel, so nothing is
 //             hidden under it.
-//   Breakpoint – the bar shows which breakpoint the window is in, worked out from the app's own CSS
-//             (breakpoint.js); every note records it.
+//   Breakpoint – every note quietly records which breakpoint the window was in, worked out from the
+//             app's own CSS (breakpoint.js). The panel doesn't show it.
 //   Tabs    – the app can add its own tabs next to Inspect (the `tabs` prop: { id, label, render }).
 // Notes and adjusted elements get numbered markers on the page and one numbered list in the panel.
 // Adjustments save themselves as notes too (one per element, kept up to date as you tweak), so
@@ -48,7 +48,7 @@ import {
 } from './inspect'
 import { changesOf, kindOf, optionsOf, resetControls, setControl, useControlGroups } from './controls'
 import { useStyles } from './styles'
-import { breakpointLabel, useBreakpoint } from './breakpoint'
+import { atLine, noteWhere } from './breakpoint'
 
 const SIDES = ['top', 'right', 'bottom', 'left']
 // Scootch's own nodes, and the library's popups (its token menus open in one, outside the panel)
@@ -1054,7 +1054,8 @@ function groupByEl(changes) {
 const propLabel = (ch) => (ch.prop === 'class' ? 'type style' : ch.prop)
 const toLabel = (ch) => (ch.prop === 'class' ? (ch.to ? `.${ch.to}` : 'detached') : ch.to)
 
-function changesText(changes) {
+// where: the breakpoint the adjustment was made at (noteWhere), written as an "at:" line under each path
+function changesText(changes, where) {
   const lines = []
   let i = 1
   for (const { el, list } of groupByEl(changes)) {
@@ -1062,6 +1063,7 @@ function changesText(changes) {
     const comps = componentPath(el)
     lines.push(`${i++}. ${comps.length ? comps.join(' › ') + ' — ' : ''}${d.short}${d.text ? ` "${d.text}"` : ''}`)
     lines.push(`   path: ${cssPath(el)}`)
+    if (atLine(where)) lines.push(atLine(where))
     for (const ch of list) {
       const from = ch.prop === 'class' ? ch.from ?? 'no type class' : `${ch.from ?? 'not set'}${ch.fromValue ? ` (${ch.fromValue})` : ''}`
       lines.push(`   - ${propLabel(ch)}: ${from} → ${toLabel(ch)}`)
@@ -1390,24 +1392,13 @@ const Wordmark = () => (
 // One bar: the name and the app's tabs on the left, the tools on the right
 // embed: the panel sits in the page (ScootchEmbed), so the tools that act on the whole page (draw, rulers,
 // dock) and close are left out
-function PanelBar({ changes, onChanges, drawing, onDrawing, rulers, onRulers, docked, onDocked, onClose, theme, onTheme, grab, embed, breakpoint: bp }) {
-  // The breakpoint, short: the app's name for it and where it starts ("l 1024"), or just "≥1024"; below the first one, "<360".
-  // The whole range and the widths are in its title.
-  const bpShort = !bp || (bp.from === null && bp.to === null) ? '' : `${bp.name ? `${bp.name} ` : ''}${bp.from === null ? `<${bp.to + 1}` : bp.name ? bp.from : `≥${bp.from}`}`
-  const bpTitle = bp && `Breakpoint ${breakpointLabel(bp)}. The window is ${bp.width} wide${bp.page < bp.width ? `; the page has ${bp.page} of it, and keeps the window's breakpoint` : ''}.`
+function PanelBar({ changes, onChanges, drawing, onDrawing, rulers, onRulers, docked, onDocked, onClose, theme, onTheme, grab, embed }) {
   return (
     <div className="sc-bar" data-grab={grab ? '' : undefined} {...grab}>
       <span className="sc-name">
         <Wordmark />
-        {/* After the wordmark: the breakpoint the window is in; the version takes its place while the wordmark is hovered */}
-        <span className="sc-name-after">
-          {bpShort && (
-            <span className="sc-breakpoint" title={bpTitle}>
-              {bpShort}
-            </span>
-          )}
-          <span className="sc-version">v {VERSION}</span>
-        </span>
+        {/* The version, shown only while the wordmark is hovered */}
+        <span className="sc-version">v {VERSION}</span>
       </span>
       <div className="sc-bar-tools">
         {/* The list of notes and adjustments. First of the tools, not a tab of its own; how many are open
@@ -1705,8 +1696,6 @@ export default function Scootch({ notesApi: notesUrl = '/api/notes', tokens, tab
   const [savedDockWidth, saveDockWidth] = usePersisted('scootch-dock-width', DOCK_DEFAULT)
   const [dragWidth, setDragWidth] = useState(null) // while resizing; saved on release
   const dockWidth = dragWidth ?? clampDock(savedDockWidth) // a width saved before the 320–420 range comes back inside it
-  // The breakpoint the window is in, kept current while Scootch is open (docking changes the page's share of it)
-  const breakpoint = useBreakpoint(active, docked, dockWidth)
   const setDockWidth = (w, done) => {
     if (done) {
       saveDockWidth(w)
@@ -1981,20 +1970,21 @@ export default function Scootch({ notesApi: notesUrl = '/api/notes', tokens, tab
   useEffect(() => {
     if (!changes.length) return
     const t = setTimeout(() => {
+      const where = noteWhere() // the breakpoint the latest change was made at
       for (const { el, list } of groupByEl(changes)) {
         const path = cssPath(el)
-        const text = changesText(list).trim()
+        const text = changesText(list, where).trim()
         latest.current.set(path, text)
         const id = savedFor.current.get(path) ?? notesRef.current.find((n) => n.kind === 'changes' && n.status === 'open' && n.path === path)?.id
         if (id === 'pending') continue // the first save is still on its way; the next change updates it
         const existing = id && notesRef.current.find((n) => n.id === id)
         if (existing && existing.status === 'open') {
-          if (existing.comment !== text) notesApi.update(id, { comment: text })
+          if (existing.comment !== text) notesApi.update(id, { comment: text, ...where })
         } else {
           notesApi.add(el, 0, 0, text, 'changes').then((n) => {
             savedFor.current.set(path, n.id)
             const now = latest.current.get(path)
-            if (now && now !== text) notesApi.update(n.id, { comment: now })
+            if (now && now !== text) notesApi.update(n.id, { comment: now, ...where })
           })
           savedFor.current.set(path, 'pending')
         }
@@ -2007,10 +1997,12 @@ export default function Scootch({ notesApi: notesUrl = '/api/notes', tokens, tab
   // adjustments, and saved as a note each, so "sc" has an agent write the new values into the code
   const controlGroups = useControlGroups()
   const changedControls = controlGroups.filter((g) => g.values !== g.defaults && changesOf(g).length > 0)
-  const controlNoteText = (g) => [`1. Controls — ${g.name}`, `   path: useControls('${g.name}', …) in the code: make these the new defaults`, ...controlChangesText(g).map((l) => `   - ${l}`)].join('\n')
-  const controlSig = changedControls.map(controlNoteText).join('\n')
+  const controlNoteText = (g, where) =>
+    [`1. Controls — ${g.name}`, `   path: useControls('${g.name}', …) in the code: make these the new defaults`, atLine(where), ...controlChangesText(g).map((l) => `   - ${l}`)].filter(Boolean).join('\n')
+  const controlSig = changedControls.map((g) => controlNoteText(g)).join('\n')
   useEffect(() => {
     const t = setTimeout(() => {
+      const where = noteWhere()
       const live = new Set(changedControls.map((g) => controlPath(g.name)))
       // A group back on its defaults has nothing to say: its note goes
       for (const n of notesRef.current) {
@@ -2021,12 +2013,12 @@ export default function Scootch({ notesApi: notesUrl = '/api/notes', tokens, tab
       }
       for (const g of changedControls) {
         const path = controlPath(g.name)
-        const text = controlNoteText(g)
+        const text = controlNoteText(g, where)
         const id = savedFor.current.get(path) ?? notesRef.current.find((n) => n.kind === 'changes' && n.status === 'open' && n.path === path)?.id
         if (id === 'pending') continue
         if (id) {
           savedFor.current.set(path, id)
-          if (notesRef.current.find((n) => n.id === id)?.comment !== text) notesApi.update(id, { comment: text })
+          if (notesRef.current.find((n) => n.id === id)?.comment !== text) notesApi.update(id, { comment: text, ...where })
         } else {
           savedFor.current.set(path, 'pending')
           notesApi.add(document.body, 0, 0, text, 'changes', { path, control: g.name, short: g.name, text: '', components: 'Controls' }).then((n) => savedFor.current.set(path, n.id))
@@ -2126,10 +2118,17 @@ export default function Scootch({ notesApi: notesUrl = '/api/notes', tokens, tab
   const copy = async () => {
     const open = items
     const lines = [`Scootch notes on ${location.pathname} (${open.length})`, '']
+    // Each item names the breakpoint it was written at (a list can mix sizes). A live adjustment or
+    // control goes by its saved note, or by the window now if it isn't saved yet.
+    const savedWhere = (path) => notes.find((n) => n.kind === 'changes' && n.status === 'open' && n.path === path) ?? noteWhere()
     for (const it of open) {
-      if (it.kind === 'change') lines.push(`${it.n}. ${changesText(it.group.list).trim()}`)
-      else if (it.kind === 'control') lines.push(`${it.n}. ${controlNoteText(it.control).replace(/^1\. /, '')}`)
-      else lines.push(`${it.n}. ${it.kind === 'sketch' ? 'Sketch on ' : ''}${it.note.components ? it.note.components + ' — ' : ''}${it.note.short}: ${it.comment}`, `   path: ${it.note.path}`)
+      if (it.kind === 'change') lines.push(`${it.n}. ${changesText(it.group.list, savedWhere(cssPath(it.group.el))).trim()}`)
+      else if (it.kind === 'control') lines.push(`${it.n}. ${controlNoteText(it.control, savedWhere(controlPath(it.control.name))).replace(/^1\. /, '')}`)
+      else {
+        lines.push(`${it.n}. ${it.kind === 'sketch' ? 'Sketch on ' : ''}${it.note.components ? it.note.components + ' — ' : ''}${it.note.short}: ${it.comment}`, `   path: ${it.note.path}`)
+        // A saved adjustment's text has its own "at:" line already
+        if (atLine(it.note) && !it.comment?.includes('\n   at: ')) lines.push(atLine(it.note))
+      }
     }
     await navigator.clipboard.writeText(lines.join('\n'))
     flash('Copied')
@@ -2215,7 +2214,6 @@ export default function Scootch({ notesApi: notesUrl = '/api/notes', tokens, tab
             theme={theme}
             onTheme={flipTheme}
             embed={embed}
-            breakpoint={breakpoint}
             grab={isDocked || embed ? undefined : { onPointerDown: grabPanel, onPointerMove: movePanel, onPointerUp: dropPanel, onPointerCancel: dropPanel }}
           />
           {!listOpen && <PanelTabs tabs={tabs} tabId={tabId} onTab={setTab} />}
