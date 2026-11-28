@@ -9,7 +9,7 @@
 //   Rulers  – Figma-style rulers on the top and left edges; drag guides out of them (⇧R).
 // The tools' shortcuts are all Shift and a letter (⇧D, ⇧R, and ⇧G when there are grids), so they never fire while you type.
 //   Dock    – the panel can sit beside the page, like the browser's inspect panel, so nothing is
-//             hidden under it.
+//             hidden under it. The page's @media then goes by the page's width (breakpoint.js).
 //   Breakpoint – every note quietly records which breakpoint the window was in, worked out from the
 //             app's own CSS (breakpoint.js). The panel doesn't show it.
 //   Tabs    – the app can add its own tabs next to Inspect (the `tabs` prop: { id, label, render }).
@@ -48,7 +48,7 @@ import {
 } from './inspect'
 import { changesOf, kindOf, optionsOf, resetControls, setControl, useControlGroups } from './controls'
 import { useStyles } from './styles'
-import { atLine, noteWhere } from './breakpoint'
+import { atLine, noteWhere, shiftMedia } from './breakpoint'
 
 const SIDES = ['top', 'right', 'bottom', 'left']
 // Scootch's own nodes, and the library's popups (its token menus open in one, outside the panel)
@@ -1702,6 +1702,13 @@ export default function Scootch({ notesApi: notesUrl = '/api/notes', tokens, tab
       setDragWidth(null)
     } else setDragWidth(w)
   }
+  // Docked, the page's @media goes by the page's width, as if the window were that narrow: its width
+  // conditions move up by the dock's width, and go back on undocking, resizing (then again) and closing
+  const shiftDock = active && docked ? dockWidth : 0
+  useEffect(() => {
+    shiftMedia(shiftDock)
+    return () => shiftMedia(0)
+  }, [shiftDock])
   // The pill stays put while Scootch is open (no dragging then); floating, the panel opens from its spot.
   // Docked, the pill is hidden and measures as 0 × 0 at the top left, so the panel is only placed while it
   // shows, and placed again on undocking (it used to jump to the left edge)

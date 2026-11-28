@@ -14,7 +14,7 @@ The bar at the top holds the tools:
 
 - **Draw (⇧D):** sketch over the page. The sketch is saved as a note pinned to the element under it, with its strokes, and shows there again next time.
 - **Rulers (⇧R):** rulers on the top and left edges, like Figma. They push the page in rather than cover it (sticky elements move down to clear the top ruler). Drag a guide out of a ruler, drag it to move it (it snaps to the selected element's edges and centre), or drag it back onto the ruler to remove it. Double-click the corner to clear them all.
-- **Dock:** the panel sits beside the page at full height, like the browser's inspect panel, so nothing is hidden under it. Drag its left edge to resize it. Floating, drag the panel by its bar: its home on the right edge shows while you drag, and it snaps back there when dropped near it.
+- **Dock:** the panel sits beside the page at full height, like the browser's inspect panel, so nothing is hidden under it. Drag its left edge to resize it. Docked, the page lays out as it would in a window as narrow as the page: the width conditions in its stylesheets' `@media` rules move up by the dock's width, and go back when you undock or close Scootch. `vw` and `vh` units, and `matchMedia()` in your own scripts, still see the whole window. Floating, drag the panel by its bar: its home on the right edge shows while you drag, and it snaps back there when dropped near it.
 - **Theme:** switches the panel between light and dark. It changes the panel only, never your page.
 - **Close.**
 
