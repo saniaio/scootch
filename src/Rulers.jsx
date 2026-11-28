@@ -16,12 +16,12 @@ const SIZE = RULER_SIZE
 const SNAP = 5 // px on screen
 const KEY = 'scootch-guides'
 
-function loadGuides() {
-  const list = store.get(KEY, [])
+function loadGuides(key) {
+  const list = store.get(key, [])
   return Array.isArray(list) ? list.filter((g) => (g?.dir === 'h' || g?.dir === 'v') && Number.isFinite(g.at)) : []
 }
 
-const saveGuides = (list) => store.set(KEY, list.map(({ id, dir, at }) => ({ id, dir, at })))
+const saveGuides = (key, list) => store.set(key, list.map(({ id, dir, at }) => ({ id, dir, at })))
 
 // Scroll position and window size, updated once a frame at most
 function useViewport() {
@@ -180,7 +180,8 @@ function Ruler({ axis, length, offset, band, accentRef, themeKey, onPointerDown 
 // right: how much of the window's right edge the docked panel takes (0 when it floats)
 // pickedId: the guide picked for a note. onPick(guide, x, y): a guide was clicked, at that point on screen.
 // onMove(guide): a guide was dragged somewhere else, so its notes can follow.
-export default function Rulers({ selected, right = 0, pickedId = null, onPick, onMove }) {
+// storeKey: where the guides are remembered (the embedded panel keeps its own)
+export default function Rulers({ selected, right = 0, pickedId = null, onPick, onMove, storeKey = KEY }) {
   const vp = useViewport()
   useStickyClearance()
   const themeKey = useThemeKey()
@@ -188,7 +189,7 @@ export default function Rulers({ selected, right = 0, pickedId = null, onPick, o
   const [guides, setGuides] = useState([])
   const [drag, setDrag] = useState(null) // { id, dir, x, y, removing }
 
-  useEffect(() => setGuides(loadGuides()), [])
+  useEffect(() => setGuides(loadGuides(storeKey)), [storeKey])
 
   const pageW = vp.w - right
   const r = selected?.isConnected ? selected.getBoundingClientRect() : null
@@ -243,7 +244,7 @@ export default function Rulers({ selected, right = 0, pickedId = null, onPick, o
       setTimeout(() => delete document.documentElement.dataset.scGuideDrag, 0)
       setGuides((list) => {
         const next = removing ? list.filter((g) => g.id !== gid) : list
-        saveGuides(next) // the same result if React runs this twice
+        saveGuides(storeKey, next) // the same result if React runs this twice
         return next
       })
       setDrag(null)
@@ -258,7 +259,7 @@ export default function Rulers({ selected, right = 0, pickedId = null, onPick, o
 
   const clearGuides = () => {
     setGuides([])
-    saveGuides([])
+    saveGuides(storeKey, [])
   }
 
   return (

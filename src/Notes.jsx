@@ -169,16 +169,20 @@ const pageRect = (el) => {
 
 // The element a sketch belongs to: the one under its first point, then up the tree until one holds
 // the whole sketch (a few px of slack), or the body.
-export function anchorFor(strokes) {
+// The page's element at a point on screen, through Scootch's own layers (the drawing layer, the markers)
+const pageUnder = (x, y) => document.elementsFromPoint(x, y).find((n) => !n.closest('[data-scootch]') && n !== document.documentElement)
+
+// within: a CSS selector the anchor stays inside (embedded: the scope), so it never climbs out to the body
+export function anchorFor(strokes, within = null) {
   const pts = strokes.flat()
   const xs = pts.map((p) => p[0])
   const ys = pts.map((p) => p[1])
   const box = { l: Math.min(...xs), t: Math.min(...ys), r: Math.max(...xs), b: Math.max(...ys) }
   // Through the drawing layer (and the markers) to the page underneath
-  const under = (x, y) => document.elementsFromPoint(x - scrollX, y - scrollY).find((n) => !n.closest('[data-scootch]') && n !== document.documentElement)
+  const under = (x, y) => pageUnder(x - scrollX, y - scrollY)
   let el = under(...pts[0]) ?? under((box.l + box.r) / 2, (box.t + box.b) / 2) ?? document.body
   const slack = 4
-  while (el !== document.body && el.parentElement) {
+  while (el !== document.body && el.parentElement && !(within && el.matches(within))) {
     const r = pageRect(el)
     if (r.l - slack <= box.l && r.t - slack <= box.t && r.l + r.w + slack >= box.r && r.t + r.h + slack >= box.b) break
     el = el.parentElement
@@ -214,17 +218,21 @@ const smooth = (pts) => {
 
 // The layer the sketches live on. Open sketch notes show on their elements; while drawing it takes
 // every drag as a stroke (one finger or pen too) and keeps the draft until it's saved or cleared.
-export function Sketches({ notes, draft, drawing, onDraft }) {
+// canStart(el): whether a stroke may start over that element of the page (embedded: only over the scope)
+export function Sketches({ notes, draft, drawing, onDraft, canStart }) {
   useFrame(true) // follow scrolling and layout, like the markers
   const svg = useRef(null)
   const stroke = useRef(null)
 
   const down = (e) => {
     if (!drawing || e.button !== 0) return
+    if (canStart && !canStart(pageUnder(e.clientX, e.clientY) ?? document.body)) return
     e.preventDefault()
     svg.current.setPointerCapture(e.pointerId)
-    stroke.current = [[e.clientX + scrollX, e.clientY + scrollY]]
-    onDraft((d) => [...d, stroke.current])
+    // The stroke itself, not the ref, goes into the update: it may run after the pointer has let go
+    const s = [[e.clientX + scrollX, e.clientY + scrollY]]
+    stroke.current = s
+    onDraft((d) => [...d, s])
   }
   const move = (e) => {
     if (!stroke.current) return
@@ -238,7 +246,7 @@ export function Sketches({ notes, draft, drawing, onDraft }) {
     }
     if (next.length === stroke.current.length) return
     stroke.current = next
-    onDraft((d) => [...d.slice(0, -1), stroke.current])
+    onDraft((d) => [...d.slice(0, -1), next])
   }
   const up = () => {
     stroke.current = null

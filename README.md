@@ -203,7 +203,7 @@ import { ScootchEmbed } from 'scootch'
 </div>
 ```
 
-It is always open and runs in production. Only elements inside `scope` (a CSS selector) can be picked; the rest of the page behaves as usual. `select` is the element it starts on, so there is something to try straight away. Notes stay in the browser and go when the page reloads. Draw, rulers and dock are left out, since they act on the whole page. If the full Scootch is open on the same page, the embedded one steps aside.
+It is always open and runs in production. Only elements inside `scope` (a CSS selector) can be picked; the rest of the page behaves as usual. `select` is the element it starts on, so there is something to try straight away. Notes stay in the browser and go when the page reloads. Draw (⇧D) and rulers (⇧R) work as in the full Scootch, but a sketch can only start inside `scope`, and the rulers and their guides are remembered apart from the full Scootch's. Dock and close are left out: the panel is already in the page and always open. If the full Scootch is open on the same page, the embedded one steps aside.
 
 Rendered on the server, the embedded panel is in the page before Scootch has added its styles. To have it styled from the first paint, import the stylesheet yourself, once: `import 'scootch/styles.css'`. The floating Scootch never needs this.
 

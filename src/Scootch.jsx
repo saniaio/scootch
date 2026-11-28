@@ -1390,8 +1390,8 @@ const Wordmark = () => (
 )
 
 // One bar: the name and the app's tabs on the left, the tools on the right
-// embed: the panel sits in the page (ScootchEmbed), so the tools that act on the whole page (draw, rulers,
-// dock) and close are left out
+// embed: the panel sits in the page (ScootchEmbed). Draw and rulers stay (a sketch can only start over the
+// scope); dock and close are left out, as the panel is already in the page and always open
 function PanelBar({ changes, onChanges, drawing, onDrawing, rulers, onRulers, docked, onDocked, onClose, theme, onTheme, grab, embed }) {
   return (
     <div className="sc-bar" data-grab={grab ? '' : undefined} {...grab}>
@@ -1408,14 +1408,14 @@ function PanelBar({ changes, onChanges, drawing, onDrawing, rulers, onRulers, do
             <List size={16} />
           </button>
         )}
+        <button className="sc-icon" aria-pressed={!!drawing} onClick={onDrawing} title="Draw on the page (⇧D)">
+          <PencilSimple size={16} />
+        </button>
+        <button className="sc-icon" aria-pressed={!!rulers} title={rulers ? 'Hide rulers (⇧R)' : 'Show rulers (⇧R)'} onClick={onRulers}>
+          <RulerIcon />
+        </button>
         {!embed && (
           <>
-            <button className="sc-icon" aria-pressed={!!drawing} onClick={onDrawing} title="Draw on the page (⇧D)">
-              <PencilSimple size={16} />
-            </button>
-            <button className="sc-icon" aria-pressed={!!rulers} title={rulers ? 'Hide rulers (⇧R)' : 'Show rulers (⇧R)'} onClick={onRulers}>
-              <RulerIcon />
-            </button>
             <button
               className="sc-icon"
               aria-pressed={!!docked}
@@ -1682,9 +1682,9 @@ export default function Scootch({ notesApi: notesUrl = '/api/notes', tokens, tab
   const active = embed || opened
   const activeRef = useRef(active)
   activeRef.current = active
-  const [rulersOn, setRulers] = usePersisted('scootch-rulers', false)
+  // Embedded, the rulers and their guides are kept apart from the full Scootch's (on the same site in dev)
+  const [rulers, setRulers] = usePersisted(embed ? 'scootch-embed-rulers' : 'scootch-rulers', false)
   const [dockedOn, setDocked] = usePersisted('scootch-docked', false)
-  const rulers = !embed && rulersOn
   const docked = !embed && dockedOn
   // Embedded: only elements inside the scope, and not while the full Scootch has the page
   const pickable = (el) => !embed || (!('scootchActive' in document.documentElement.dataset) && (!scope || !!el.closest?.(scope)))
@@ -1798,13 +1798,9 @@ export default function Scootch({ notesApi: notesUrl = '/api/notes', tokens, tab
   drawingRef.current = drawing
   useEffect(() => {
     const onKey = (e) => {
-      if (embed) {
-        // Embedded there is nothing to open, close or draw: Esc only lets go of the element
-        const inField = /^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName ?? '') || e.target?.isContentEditable
-        if (e.key === 'Escape' && !inField && !menuOpen) setSelected(null)
-        return
-      }
-      if (e.altKey && e.code === 'KeyI') {
+      // Embedded, the keys are the full Scootch's while it has the page
+      if (embed && 'scootchActive' in document.documentElement.dataset) return
+      if (!embed && e.altKey && e.code === 'KeyI') {
         e.preventDefault()
         setActive((a) => !a)
       }
@@ -1823,6 +1819,8 @@ export default function Scootch({ notesApi: notesUrl = '/api/notes', tokens, tab
       // …or a library menu (a token menu) that was open when the key went down: Esc closes just the menu
       if (e.key === 'Escape' && !typing && !menuOpen) {
         if (drawingRef.current) return setDrawing(false)
+        // Embedded there is nothing to close: Esc only lets go of the element
+        if (embed) return setSelected(null)
         setActive(false)
         setSelected(null)
         setGuide(null)
@@ -1845,7 +1843,7 @@ export default function Scootch({ notesApi: notesUrl = '/api/notes', tokens, tab
 
   // A sketch becomes a note on the element under it, with its strokes as fractions of that element's box
   const saveSketch = (text) => {
-    const el = anchorFor(draft)
+    const el = anchorFor(draft, embed ? scope || 'body' : null)
     const { strokes, fx, fy } = toRelative(draft, el)
     notesApi.add(el, fx, fy, text, 'sketch', { strokes })
     setDraft([])
@@ -2188,11 +2186,11 @@ export default function Scootch({ notesApi: notesUrl = '/api/notes', tokens, tab
           {`html { margin: ${rulers ? RULER_SIZE : 0}px ${isDocked ? dockWidth : 0}px 0 ${rulers ? RULER_SIZE : 0}px !important; }`}
         </style>
       )}
-      {active && rulers && <Rulers selected={selected} right={isDocked ? dockWidth : 0} pickedId={guide?.id} onPick={pickGuide} onMove={moveGuide} />}
+      {active && rulers && <Rulers selected={selected} right={isDocked ? dockWidth : 0} storeKey={embed ? 'scootch-embed-guides' : undefined} pickedId={guide?.id} onPick={pickGuide} onMove={moveGuide} />}
       {active && <HoverBoxes selected={selected} pickable={pickable} />}
       {active && selected && <Boxes el={selected} kind="selected" record={record} />}
       {/* Only while inspecting; closed, the count on the pill says what's open */}
-      {active && !embed && <Sketches notes={notes} draft={draft} drawing={drawing} onDraft={setDraft} />}
+      {active && <Sketches notes={notes} draft={draft} drawing={drawing} onDraft={setDraft} canStart={embed ? (el) => pickableRef.current(el) : undefined} />}
       {active && <Markers items={items} activeId={focusNote} onOpen={openItem} />}
 
       {isDocked && <DockHandle width={dockWidth} setWidth={setDockWidth} />}
