@@ -18,6 +18,11 @@ export { useControls } from './controls'
  */
 
 /**
+ * A tool in the bar that `<ScootchEmbed />` can be given.
+ * @typedef {'draw' | 'rulers'} ScootchTool
+ */
+
+/**
  * Props accepted by `<Scootch />` and `<ScootchEmbed />`.
  * @typedef {Object} ScootchProps
  * @property {string} [notesApi]  URL of the notes endpoint (default: `'/api/notes'`). Wire up
@@ -29,11 +34,14 @@ export { useControls } from './controls'
  *   (`ScootchEmbed` only; the rest of the page behaves as usual).
  * @property {string} [select]  CSS selector: auto-select a matching element when the panel opens.
  * @property {'light' | 'dark'} [theme]  Starting colour theme. Follows the page's theme by default.
+ * @property {ScootchTool[]} [tools]  The bar's tools the panel has (`ScootchEmbed` only; none by
+ *   default). The full Scootch always has them all. Dock and close are never in the embedded panel.
  */
 
 // The panel as part of a page, for showing Scootch off (a marketing site, a docs page). It renders where
 // you mount it, is always open, and runs in production too. `scope` is a CSS selector: only elements
-// inside it can be picked, and the rest of the page behaves as usual. Notes stay in the browser.
+// inside it can be picked, and the rest of the page behaves as usual. Notes stay in the browser. `tools`
+// is which of the bar's tools it has: the page that shows it decides, without a new Scootch.
 /** @param {ScootchProps} props */
 export function ScootchEmbed(props) {
   return <Scootch {...props} embed />

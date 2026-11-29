@@ -1390,8 +1390,9 @@ const Wordmark = () => (
 )
 
 // One bar: the name and the app's tabs on the left, the tools on the right
-// embed: the panel sits in the page (ScootchEmbed). Draw and rulers stay (a sketch can only start over the
-// scope); dock and close are left out, as the panel is already in the page and always open
+// onDrawing / onRulers: their buttons show only when given (embedded, only the tools it was given)
+// embed: the panel sits in the page (ScootchEmbed), so dock and close are left out: it is already in the
+// page and always open
 function PanelBar({ changes, onChanges, drawing, onDrawing, rulers, onRulers, docked, onDocked, onClose, theme, onTheme, grab, embed }) {
   return (
     <div className="sc-bar" data-grab={grab ? '' : undefined} {...grab}>
@@ -1408,12 +1409,16 @@ function PanelBar({ changes, onChanges, drawing, onDrawing, rulers, onRulers, do
             <List size={16} />
           </button>
         )}
-        <button className="sc-icon" aria-pressed={!!drawing} onClick={onDrawing} title="Draw on the page (⇧D)">
-          <PencilSimple size={16} />
-        </button>
-        <button className="sc-icon" aria-pressed={!!rulers} title={rulers ? 'Hide rulers (⇧R)' : 'Show rulers (⇧R)'} onClick={onRulers}>
-          <RulerIcon />
-        </button>
+        {onDrawing && (
+          <button className="sc-icon" aria-pressed={!!drawing} onClick={onDrawing} title="Draw on the page (⇧D)">
+            <PencilSimple size={16} />
+          </button>
+        )}
+        {onRulers && (
+          <button className="sc-icon" aria-pressed={!!rulers} title={rulers ? 'Hide rulers (⇧R)' : 'Show rulers (⇧R)'} onClick={onRulers}>
+            <RulerIcon />
+          </button>
+        )}
         {!embed && (
           <>
             <button
@@ -1664,7 +1669,9 @@ const PillContent = ({ count }) => (
 // embed (ScootchEmbed): the panel renders where it is mounted and is always open, with no pill. It picks
 // elements inside `scope` only (a CSS selector; the rest of the page behaves as usual), keeps its notes in
 // the browser, and steps aside while a full Scootch on the same page is open. `theme` is what it starts in.
-export default function Scootch({ notesApi: notesUrl = '/api/notes', tokens, tabs = [], embed = false, scope, select, theme: startTheme } = {}) {
+// `tools` is which of the bar's tools it has, of 'draw' and 'rulers' (none unless given): the page that
+// shows it decides. The full Scootch always has them all.
+export default function Scootch({ notesApi: notesUrl = '/api/notes', tokens, tabs = [], embed = false, scope, select, theme: startTheme, tools = [] } = {}) {
   useStyles() // its own stylesheet: no CSS import in the app
   const pageRead = usePageThemeRead()
   const pageTheme = pageRead ?? 'light'
@@ -1683,7 +1690,10 @@ export default function Scootch({ notesApi: notesUrl = '/api/notes', tokens, tab
   const activeRef = useRef(active)
   activeRef.current = active
   // Embedded, the rulers and their guides are kept apart from the full Scootch's (on the same site in dev)
-  const [rulers, setRulers] = usePersisted(embed ? 'scootch-embed-rulers' : 'scootch-rulers', false)
+  const canDraw = !embed || tools.includes('draw')
+  const canRule = !embed || tools.includes('rulers')
+  const [rulersOn, setRulers] = usePersisted(embed ? 'scootch-embed-rulers' : 'scootch-rulers', false)
+  const rulers = canRule && rulersOn
   const [dockedOn, setDocked] = usePersisted('scootch-docked', false)
   const docked = !embed && dockedOn
   // Embedded: only elements inside the scope, and not while the full Scootch has the page
@@ -1806,12 +1816,12 @@ export default function Scootch({ notesApi: notesUrl = '/api/notes', tokens, tab
       }
       const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName ?? '') || e.target?.isContentEditable
       // ⇧R shows or hides the rulers, as in Figma
-      if (activeRef.current && e.shiftKey && e.code === 'KeyR' && !e.altKey && !e.metaKey && !e.ctrlKey && !typing) {
+      if (canRule && activeRef.current && e.shiftKey && e.code === 'KeyR' && !e.altKey && !e.metaKey && !e.ctrlKey && !typing) {
         e.preventDefault()
         setRulers((r) => !r)
       }
       // ⇧D draws (Shift like the rulers' ⇧R)
-      if (e.code === 'KeyD' && e.shiftKey && !e.altKey && !e.metaKey && !e.ctrlKey && activeRef.current && !typing) {
+      if (canDraw && e.code === 'KeyD' && e.shiftKey && !e.altKey && !e.metaKey && !e.ctrlKey && activeRef.current && !typing) {
         e.preventDefault()
         setDrawing((d) => !d)
       }
@@ -1835,7 +1845,7 @@ export default function Scootch({ notesApi: notesUrl = '/api/notes', tokens, tab
       window.removeEventListener('keydown', before, true)
       window.removeEventListener('keydown', onKey)
     }
-  }, [setRulers, embed])
+  }, [setRulers, embed, canDraw, canRule])
 
   useEffect(() => {
     if (!active) setDrawing(false)
@@ -2190,7 +2200,7 @@ export default function Scootch({ notesApi: notesUrl = '/api/notes', tokens, tab
       {active && <HoverBoxes selected={selected} pickable={pickable} />}
       {active && selected && <Boxes el={selected} kind="selected" record={record} />}
       {/* Only while inspecting; closed, the count on the pill says what's open */}
-      {active && <Sketches notes={notes} draft={draft} drawing={drawing} onDraft={setDraft} canStart={embed ? (el) => pickableRef.current(el) : undefined} />}
+      {active && canDraw && <Sketches notes={notes} draft={draft} drawing={drawing} onDraft={setDraft} canStart={embed ? (el) => pickableRef.current(el) : undefined} />}
       {active && <Markers items={items} activeId={focusNote} onOpen={openItem} />}
 
       {isDocked && <DockHandle width={dockWidth} setWidth={setDockWidth} />}
@@ -2208,9 +2218,9 @@ export default function Scootch({ notesApi: notesUrl = '/api/notes', tokens, tab
         >
           <PanelBar
             drawing={drawing}
-            onDrawing={() => setDrawing((d) => !d)}
+            onDrawing={canDraw ? () => setDrawing((d) => !d) : undefined}
             rulers={rulers}
-            onRulers={() => setRulers((r) => !r)}
+            onRulers={canRule ? () => setRulers((r) => !r) : undefined}
             docked={docked}
             onDocked={() => setDocked((v) => !v)}
             onClose={() => setActive(false)}
