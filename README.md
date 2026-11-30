@@ -188,7 +188,7 @@ The gear, last of the bar's tools, opens Settings. They're remembered in your br
 
 - **Theme:** Page (the default) follows your page's light or dark. The sun and moon in the bar pick Light or Dark for the panel, and that holds until you set it back to Page.
 - **Units:** what font size and line height show in: px, rem or em. Each field can still switch on its own.
-- **Wiggle to hide:** hold ⌘ and shake the mouse left and right (2 shakes by default, or 3, or off) to hide Scootch completely, pill and all, for a demo or a screen share. It stays hidden through reloads. Shake again to bring the pill back, or press ⌥I to bring it back open.
+- **Wiggle to hide:** hold ⌘ and shake the mouse left and right (2 shakes by default, or 3, or off) to hide Scootch completely, pill and all, for a demo or a screen share. It stays hidden through reloads. Shake again to bring it back as it was (open if it was open), or press ⌥I to bring it back open.
 - **Block interactions:** what doesn't react while Scootch is open, so a click only selects: links, buttons and hovers (all three by default). An unblocked link or button works as usual and is selected too. Hovers are held still by making your page's `:hover` rules match nothing but Scootch while it's open, and put back when it closes. Hold **⌥** to use the page as usual for a moment.
 - **Send to:** where notes go. They're always saved to `.notes/notes.json`; MCP and Webhook add to that (below).
 

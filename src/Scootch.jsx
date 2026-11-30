@@ -1880,12 +1880,9 @@ export default function Scootch({ notesApi: notesUrl = '/api/notes', tokens, tab
     if (!active) setDrawing(false)
   }, [active])
 
-  // Wiggle to hide: hold ⌘ and shake the mouse. Hiding closes the panel; shaking again brings the pill back
-  useWiggle(embed ? 0 : settings.wiggle, () => {
-    if (hiddenRef.current) return setHidden(false)
-    setActive(false)
-    setHidden(true)
-  })
+  // Wiggle to hide: hold ⌘ and shake the mouse. Shaking again brings Scootch back as it was: open if it
+  // was open (hidden only covers it up), closed if it was closed
+  useWiggle(embed ? 0 : settings.wiggle, () => setHidden(!hiddenRef.current))
 
   // Hold ⌥ to use the page: while it's down, nothing is blocked and a click goes to the page, not Scootch
   const [altHeld, setAltHeld] = useState(false)
