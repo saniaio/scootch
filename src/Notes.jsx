@@ -13,6 +13,21 @@ let API = '/api/notes'
 export const setNotesApi = (url) => {
   API = url
 }
+// Notes posted as JSON to a webhook. The dev server sends them (a browser can't post to most sites), so
+// the webhook sees { source: 'scootch', page, notes }. Resolves to whether it took them.
+export const sendToWebhook = (url, notes) =>
+  json('POST', { webhook: url, page: location.pathname, notes }).then(
+    (r) => !!r.ok,
+    () => false,
+  )
+
+// Whether an agent has Scootch's MCP server running for this app (null: the dev server didn't say)
+export const mcpRunning = () =>
+  fetch(`${API}?mcp`)
+    .then((r) => (r.ok ? r.json() : null))
+    .then((r) => (r ? !!r.mcp : null))
+    .catch(() => null)
+
 const json = (method, body) =>
   fetch(API, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then((r) => {
     if (!r.ok) throw new Error(`Notes: ${r.status}`)
@@ -26,7 +41,10 @@ const json = (method, body) =>
 // /api/notes to .notes/notes.json, where you (or an AI agent) read them, reply and mark them resolved.
 // local: keep the notes in memory only and never call the API (the embedded panel on a public page,
 // where there is no notes server). They last until the page is reloaded.
-export function useNotes(watch, local = false) {
+// onAdd(note): called once a new note is saved (a webhook that takes each note as it's made)
+export function useNotes(watch, local = false, onAdd = null) {
+  const onAddRef = useRef(onAdd)
+  onAddRef.current = onAdd
   const [notes, setNotes] = useState([])
   const [error, setError] = useState('')
   const page = typeof window === 'undefined' ? '' : location.pathname
@@ -69,7 +87,13 @@ export function useNotes(watch, local = false) {
       ...extra,
     }
     setNotes((list) => [...list, note])
-    if (!local) await json('POST', note).catch(() => setError('Couldn’t save: is the dev server running?'))
+    if (!local) {
+      const saved = await json('POST', note).then(
+        () => true,
+        () => (setError('Couldn’t save: is the dev server running?'), false),
+      )
+      if (saved) onAddRef.current?.(note)
+    }
     return note
   }
   const update = async (id, patch) => {

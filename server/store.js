@@ -6,6 +6,8 @@ import path from 'node:path'
 
 export function createStore({ dir = path.join(process.cwd(), '.notes') } = {}) {
   const file = path.join(dir, 'notes.json')
+  // Written by Scootch's MCP server (mcp.js) while it runs: { pid }
+  const mcpFile = path.join(dir, 'mcp.json')
 
   async function read() {
     try {
@@ -55,6 +57,16 @@ export function createStore({ dir = path.join(process.cwd(), '.notes') } = {}) {
         return all[i]
       }),
     remove: (id) => serial(async () => write((await read()).filter((n) => n.id !== id))),
+    // Whether an agent has the MCP server running for these notes: its pid is still alive
+    mcp: async () => {
+      try {
+        const { pid } = JSON.parse(await fs.readFile(mcpFile, 'utf8'))
+        process.kill(pid, 0)
+        return true
+      } catch (e) {
+        return e?.code === 'EPERM' // alive, but another user's
+      }
+    },
   }
 }
 
@@ -85,8 +97,12 @@ export function refusal(method, header) {
 
 // One request in, one { status, body } out. Both adapters call this, after refusal().
 export async function handle(store, method, url, body) {
-  const page = new URL(url, 'http://x').searchParams.get('page')
+  const params = new URL(url, 'http://x').searchParams
+  const page = params.get('page')
+  if (method === 'GET' && params.has('mcp')) return { status: 200, body: { mcp: await store.mcp() } }
   if (method === 'GET') return { status: 200, body: await store.list(page) }
+  // Notes for a webhook: posted on from here, since a browser can't post to most sites itself
+  if (method === 'POST' && body?.webhook) return sendOn(body)
   if (method === 'POST') {
     if (!body?.id || !body.page) return { status: 400, body: { error: 'A note needs an id and a page' } }
     return { status: 200, body: await store.add(body) }
@@ -101,4 +117,26 @@ export async function handle(store, method, url, body) {
     return { status: 200, body: { ok: true } }
   }
   return { status: 405, body: { error: 'Method not allowed' } }
+}
+
+// Posts { source: 'scootch', page, notes } to the webhook's URL (http or https only), and says whether it
+// was taken. Only the app's own page gets this far (refusal), so no other site can use it to post.
+async function sendOn({ webhook, page, notes }) {
+  let url = null
+  try {
+    url = new URL(webhook)
+  } catch {}
+  if (!url || !/^https?:$/.test(url.protocol)) return { status: 400, body: { ok: false, error: 'The webhook needs an http or https URL' } }
+  if (!Array.isArray(notes)) return { status: 400, body: { ok: false, error: 'Send a list of notes' } }
+  try {
+    const r = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ source: 'scootch', page: page ?? null, notes }),
+      signal: AbortSignal.timeout(10_000),
+    })
+    return { status: 200, body: { ok: r.ok, status: r.status } }
+  } catch (e) {
+    return { status: 200, body: { ok: false, error: String(e?.message ?? e) } }
+  }
 }

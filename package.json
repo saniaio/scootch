@@ -1,6 +1,6 @@
 {
   "name": "scootch",
-  "version": "0.1.4",
+  "version": "0.2.0",
   "description": "A dev-only inspector for any React app: check spacing, layout, type and colour against your tokens, edit live, leave notes.",
   "license": "MIT",
   "keywords": [
@@ -16,6 +16,9 @@
   ],
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
+  "bin": {
+    "scootch": "./server/cli.js"
+  },
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",

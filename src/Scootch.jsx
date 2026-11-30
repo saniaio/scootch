@@ -13,15 +13,17 @@
 //   Breakpoint – every note quietly records which breakpoint the window was in, worked out from the
 //             app's own CSS (breakpoint.js). The panel doesn't show it.
 //   Tabs    – the app can add its own tabs next to Inspect (the `tabs` prop: { id, label, render }).
+//   Settings – the gear, last of the bar's tools: theme, units, the wiggle that hides Scootch, what's
+//             blocked on the page while it's open, and where notes go (Settings.jsx).
 // Notes and adjusted elements get numbered markers on the page and one numbered list in the panel.
 // Adjustments save themselves as notes too (one per element, kept up to date as you tweak), so
 // there's nothing to press. Notes live in .notes/notes.json (via
 // /api/notes), where you (or an AI agent) read them, reply and mark them resolved.
 import { configure } from './tokens'
-import { VERSION } from './version'
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { CommentBox, Markers, SketchBox, Sketches, anchorFor, elementFor, setNotesApi, toRelative, useFrame, useNotes } from './Notes'
-import { ALargeSmall, Moon, Sun, AnchorGrid, ArrowCounterClockwise, ArrowDown, ArrowUp, ArrowLeftRight, ArrowRight, Bold, Button, CaretDown, Columns, GapHorizontal, GapVertical, JustifyAround, JustifyBetween, JustifyPacked, LineDashed, LineDotted, LineSolid, CornerRadius, Minus, NumberField, Rows, SidePicker, WrapText, LetterSpacing, LineHeight, List, PanelRight, PencilSimple, Plus, RulerCorner, SegmentedControl, ScrollArea, Select, Slider, Switch, Textarea, TokenField, Type, X, BoxModel as LibraryBoxModel, NoteList } from './system/index'
+import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { CommentBox, Markers, SketchBox, Sketches, anchorFor, elementFor, mcpRunning, sendToWebhook, setNotesApi, toRelative, useFrame, useNotes } from './Notes'
+import SettingsPage, { UnitsContext, cleanSettings, useBlockHovers, useWiggle } from './Settings'
+import { ALargeSmall, Gear, Moon, Sun, AnchorGrid, ArrowCounterClockwise, ArrowDown, ArrowUp, ArrowLeftRight, ArrowRight, Bold, Button, CaretDown, Columns, GapHorizontal, GapVertical, JustifyAround, JustifyBetween, JustifyPacked, LineDashed, LineDotted, LineSolid, CornerRadius, Minus, NumberField, Rows, SidePicker, WrapText, LetterSpacing, LineHeight, List, PanelRight, PencilSimple, Plus, RulerCorner, SegmentedControl, ScrollArea, Select, Slider, Switch, Textarea, TokenField, Type, X, BoxModel as LibraryBoxModel, NoteList } from './system/index'
 import Rulers, { RULER_SIZE } from './Rulers'
 import {
   colourTokens,
@@ -574,13 +576,14 @@ function SpacingSection({ el, record, onReset }) {
   )
 }
 
-// A type length (size, line height) in px, rem or em. It starts in the unit the CSS was written in, and shows
+// A type length (size, line height) in px, rem or em. It starts in the Units setting's unit, and shows
 // the computed size in it. Picking another unit keeps the size (16px → 1rem); typing one ("1rem") switches to it.
 const TYPE_UNITS = ['px', 'rem', 'em']
 function UnitField({ el, prop, label, icon, list, record, disabled }) {
   const { px, declared, st } = lengthOf(el, prop, prop, list)
-  const written = declared?.match(/\d(px|rem|em)\s*$/)?.[1]
-  const [unit, setUnit] = useState(written ?? 'px')
+  const units = useContext(UnitsContext)
+  const [unit, setUnit] = useState(units)
+  useEffect(() => setUnit(units), [units])
   // What 1 of each unit is here: rem the root's font size, em the parent's for font-size and the element's own otherwise
   const perUnit = (u) =>
     u === 'rem'
@@ -1368,18 +1371,13 @@ function usePageThemeRead() {
 }
 const usePageTheme = () => usePageThemeRead() ?? 'light'
 
-// The panel's own light / dark. It follows the page: a dark page opens a dark panel. Its button changes the
-// panel only (data-theme on it), never the page, and that choice is kept (per browser) for as long as the
-// page stays in the theme it was made on. When the page switches, the panel follows it again.
-// page: the page's theme, or null while it isn't known yet
-function usePanelTheme(page, key = 'scootch-theme') {
-  const [saved, setSaved] = usePersisted(key, null) // { theme, page }
-  const stale = !!page && !!saved && saved.page !== page // made on the other theme, or saved the old way
-  useEffect(() => {
-    if (stale) setSaved(null)
-  }, [stale]) // eslint-disable-line react-hooks/exhaustive-deps
-  const theme = (saved && !stale && page ? saved.theme : null) ?? page ?? 'light'
-  return [theme, () => setSaved({ theme: theme === 'dark' ? 'light' : 'dark', page })]
+// The panel's own light / dark: the Theme setting. 'page' follows the page (a dark page opens a dark
+// panel); the bar's sun / moon picks light or dark for the panel only (data-theme on it), never the page,
+// and that choice stays until it's changed back here or in Settings.
+const THEMES = ['page', 'light', 'dark']
+function useThemeChoice(choice, setChoice, page) {
+  const theme = choice === 'page' || !THEMES.includes(choice) ? page ?? 'light' : choice
+  return [theme, () => setChoice(theme === 'dark' ? 'light' : 'dark')]
 }
 
 // The Scootch wordmark, in the bar. It takes its colour from the text colour around it.
@@ -1393,13 +1391,12 @@ const Wordmark = () => (
 // onDrawing / onRulers: their buttons show only when given (embedded, only the tools it was given)
 // embed: the panel sits in the page (ScootchEmbed), so dock and close are left out: it is already in the
 // page and always open
-function PanelBar({ changes, onChanges, drawing, onDrawing, rulers, onRulers, docked, onDocked, onClose, theme, onTheme, grab, embed }) {
+// settings / onSettings: the Settings page, last of the tools (shown only when onSettings is given)
+function PanelBar({ changes, onChanges, drawing, onDrawing, rulers, onRulers, docked, onDocked, onClose, theme, onTheme, settings, onSettings, grab, embed }) {
   return (
     <div className="sc-bar" data-grab={grab ? '' : undefined} {...grab}>
       <span className="sc-name">
         <Wordmark />
-        {/* The version, shown only while the wordmark is hovered */}
-        <span className="sc-version">v {VERSION}</span>
       </span>
       <div className="sc-bar-tools">
         {/* The list of notes and adjustments. First of the tools, not a tab of its own; how many are open
@@ -1436,6 +1433,12 @@ function PanelBar({ changes, onChanges, drawing, onDrawing, rulers, onRulers, do
         {onTheme && (
           <button className="sc-icon" title={theme === 'dark' ? 'Light mode' : 'Dark mode'} aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'} onClick={onTheme}>
             {theme === 'dark' ? <Sun size={16} /> : <Moon size={16} />}
+          </button>
+        )}
+        {/* Settings: a page of the panel, like the list of notes */}
+        {onSettings && (
+          <button className="sc-icon" aria-pressed={!!settings} title={settings ? 'Back to inspecting' : 'Settings'} aria-label="Settings" onClick={onSettings}>
+            <Gear size={16} />
           </button>
         )}
         {!embed && (
@@ -1616,7 +1619,8 @@ function PanelTabs({ tabs = [], tabId = 'inspect', onTab }) {
 
 // Pinned at the bottom of the panel, always two buttons: Copy on the left; on the right View all (with
 // how many are open) while inspecting, which opens the list, and Reset in the list, which empties it.
-function PanelFoot({ onCopy, onReset, onViewAll, count = 0, note }) {
+// onSend: a third, Send, when notes go to a webhook from the list
+function PanelFoot({ onCopy, onSend, onReset, onViewAll, count = 0, note }) {
   return (
     <footer className="sc-foot">
       {onCopy && (
@@ -1624,6 +1628,11 @@ function PanelFoot({ onCopy, onReset, onViewAll, count = 0, note }) {
           <button className="sc-btn" onClick={onCopy}>
             Copy
           </button>
+          {onSend && (
+            <button className="sc-btn" onClick={onSend} title="Post the open notes to the webhook">
+              Send
+            </button>
+          )}
           {onViewAll ? (
             <button className="sc-btn" onClick={onViewAll} title="See every note and change">
               View all
@@ -1655,8 +1664,7 @@ function ChangesList({ rows, onOpen }) {
   )
 }
 
-// The closed pill's inside: the name, and the open count as a code chip. With notes the name steps back to
-// grey and the count is the black; with none it's just the name
+// The closed pill's inside: the name, in black, and the open count as a chip when there are notes
 const PillContent = ({ count }) => (
   <>
     <Wordmark />
@@ -1675,7 +1683,16 @@ export default function Scootch({ notesApi: notesUrl = '/api/notes', tokens, tab
   useStyles() // its own stylesheet: no CSS import in the app
   const pageRead = usePageThemeRead()
   const pageTheme = pageRead ?? 'light'
-  const [theme, flipTheme] = usePanelTheme(startTheme ?? pageRead, embed ? 'scootch-embed-theme' : 'scootch-theme')
+  // The settings, remembered in this browser (Settings.jsx). The embedded panel has no Settings page:
+  // it keeps the defaults, and only its theme of its own
+  const [savedSettings, saveSettings] = usePersisted('scootch-settings', null)
+  const settings = cleanSettings(embed ? null : savedSettings)
+  const setSetting = useCallback((key, value) => saveSettings((s) => ({ ...cleanSettings(s), [key]: value })), [saveSettings])
+  const [embedTheme, setEmbedTheme] = usePersisted('scootch-embed-theme', 'page')
+  const [theme, flipTheme] = useThemeChoice(embed ? embedTheme : settings.theme, embed ? setEmbedTheme : (v) => setSetting('theme', v), startTheme ?? pageRead)
+  // Hidden by the wiggle: no pill and no panel, through reloads, until a wiggle or ⌥I brings it back
+  const [hiddenOn, setHidden] = usePersisted('scootch-hidden', false)
+  const hidden = !embed && hiddenOn === true
   // Scootch's marks on the page itself (boxes, markers, home spots) take the page's theme: the standalone
   // stylesheet reads it from here, since an app may not say dark the way the system does
   useEffect(() => {
@@ -1686,7 +1703,7 @@ export default function Scootch({ notesApi: notesUrl = '/api/notes', tokens, tab
   if (!embed) setNotesApi(notesUrl)
   useMemo(() => configure(tokens), [JSON.stringify(tokens ?? {})])
   const [opened, setActive] = useState(false)
-  const active = embed || opened
+  const active = embed || (opened && !hidden)
   const activeRef = useRef(active)
   activeRef.current = active
   // Embedded, the rulers and their guides are kept apart from the full Scootch's (on the same site in dev)
@@ -1703,6 +1720,7 @@ export default function Scootch({ notesApi: notesUrl = '/api/notes', tokens, tab
   const [savedTab, setTab] = usePersisted('scootch-tab', 'inspect')
   const appTab = tabs.find((t) => t.id === savedTab) // null: Inspect, or the list (the bar's list icon)
   const tabId = savedTab === 'changes' ? 'changes' : (appTab?.id ?? 'inspect')
+  const settingsOpen = !embed && savedTab === 'settings'
   const [savedDockWidth, saveDockWidth] = usePersisted('scootch-dock-width', DOCK_DEFAULT)
   const [dragWidth, setDragWidth] = useState(null) // while resizing; saved on release
   const dockWidth = dragWidth ?? clampDock(savedDockWidth) // a width saved before the 320–420 range comes back inside it
@@ -1798,21 +1816,32 @@ export default function Scootch({ notesApi: notesUrl = '/api/notes', tokens, tab
   const [changes, setChanges] = useState([]) // { el, prop, from, fromValue, to, original, at }
   const [drawing, setDrawing] = useState(false) // D: drags draw instead of selecting
   const [draft, setDraft] = useState([]) // strokes drawn and not yet saved, in page coordinates
-  const notesApi = useNotes(active, embed)
+  // A webhook that takes each note as it's made
+  const settingsRef = useRef(settings)
+  settingsRef.current = settings
+  const notesApi = useNotes(active, embed, (n) => {
+    const st = settingsRef.current
+    if (st.send === 'webhook' && st.webhookEach && st.webhook) sendToWebhook(st.webhook, [n])
+  })
   const { notes } = notesApi
   const [note, setNote] = useState('')
   const refresh = useForceUpdate()
 
-  // ⌥I toggles; D draws while open
+  // ⌥I toggles (and brings a hidden Scootch back, open); D draws while open
   const drawingRef = useRef(drawing)
   drawingRef.current = drawing
+  const hiddenRef = useRef(hidden)
+  hiddenRef.current = hidden
   useEffect(() => {
     const onKey = (e) => {
       // Embedded, the keys are the full Scootch's while it has the page
       if (embed && 'scootchActive' in document.documentElement.dataset) return
       if (!embed && e.altKey && e.code === 'KeyI') {
         e.preventDefault()
-        setActive((a) => !a)
+        if (hiddenRef.current) {
+          setHidden(false)
+          setActive(true)
+        } else setActive((a) => !a)
       }
       const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName ?? '') || e.target?.isContentEditable
       // ⇧R shows or hides the rulers, as in Figma
@@ -1845,11 +1874,48 @@ export default function Scootch({ notesApi: notesUrl = '/api/notes', tokens, tab
       window.removeEventListener('keydown', before, true)
       window.removeEventListener('keydown', onKey)
     }
-  }, [setRulers, embed, canDraw, canRule])
+  }, [setRulers, setHidden, embed, canDraw, canRule])
 
   useEffect(() => {
     if (!active) setDrawing(false)
   }, [active])
+
+  // Wiggle to hide: hold ⌘ and shake the mouse. Hiding closes the panel; shaking again brings the pill back
+  useWiggle(embed ? 0 : settings.wiggle, () => {
+    if (hiddenRef.current) return setHidden(false)
+    setActive(false)
+    setHidden(true)
+  })
+
+  // Hold ⌥ to use the page: while it's down, nothing is blocked and a click goes to the page, not Scootch
+  const [altHeld, setAltHeld] = useState(false)
+  useEffect(() => {
+    if (!active || embed) return
+    const down = (e) => e.key === 'Alt' && setAltHeld(true)
+    const up = (e) => e.key === 'Alt' && setAltHeld(false)
+    const off = () => setAltHeld(false)
+    window.addEventListener('keydown', down)
+    window.addEventListener('keyup', up)
+    window.addEventListener('blur', off)
+    return () => {
+      window.removeEventListener('keydown', down)
+      window.removeEventListener('keyup', up)
+      window.removeEventListener('blur', off)
+      setAltHeld(false)
+    }
+  }, [active, embed])
+  useBlockHovers(active && !embed && !altHeld && settings.block.includes('hovers'), isScootchNode)
+
+  // Is Scootch's MCP server running? Asked while the setting that shows it is on screen
+  const [mcp, setMcp] = useState(null)
+  const askMcp = settingsOpen && settings.send === 'mcp'
+  useEffect(() => {
+    if (!askMcp) return
+    const ask = () => mcpRunning().then(setMcp)
+    ask()
+    const t = setInterval(ask, 4000)
+    return () => clearInterval(t)
+  }, [askMcp])
 
   // A sketch becomes a note on the element under it, with its strokes as fractions of that element's box
   const saveSketch = (text) => {
@@ -1884,12 +1950,50 @@ export default function Scootch({ notesApi: notesUrl = '/api/notes', tokens, tab
     setGuide((cur) => (cur?.id === g.id ? { ...cur, at: g.at, ...(g.dir === 'h' ? { fy: cur.fy + (r.height ? (g.at - cur.at) / r.height : 0) } : { fx: cur.fx + (r.width ? (g.at - cur.at) / r.width : 0) }) } : cur))
   }
 
-  // While active: click selects (and doesn't follow links or press buttons).
+  // While active: click selects, and what Block interactions names doesn't react: links aren't followed,
+  // buttons aren't pressed. Anything else on the page only selects. With ⌥ held a click is the page's
+  // (embedded: everything in the scope is blocked, as there are no settings).
+  const blockRef = useRef(settings.block)
+  blockRef.current = embed ? ['links', 'buttons'] : settings.block
   useEffect(() => {
     if (!active) return
     resetRuleCache()
+    let passing = false // a click Scootch hands on to the page itself
+    const kindOf = (el) =>
+      el.closest?.('a[href]') ? 'links' : el.closest?.('button, [role="button"], input[type="button"], input[type="submit"], input[type="reset"], summary') ? 'buttons' : null
+    // Whether the page gets this press: ⌥ is held, or it lands on a kind that isn't blocked
+    const theirs = (e) => {
+      if (embed) return false
+      if (e.altKey) return true
+      const kind = kindOf(e.target)
+      return !!kind && !blockRef.current.includes(kind)
+    }
     const onClick = (e) => {
-      if (isScootchNode(e.target) || !pickableRef.current(e.target)) return
+      if (passing || isScootchNode(e.target) || !pickableRef.current(e.target)) return
+      if (!embed && e.altKey) {
+        // ⌥-click on a link would download it: follow it as a plain click instead
+        const link = e.target.closest?.('a[href]')
+        if (link) {
+          e.preventDefault()
+          passing = true
+          try {
+            link.click()
+          } finally {
+            passing = false
+          }
+        }
+        return
+      }
+      if (theirs(e)) {
+        // Not blocked: it works as usual, and is selected too
+        const r = e.target.getBoundingClientRect()
+        setSelected(e.target)
+        setGuide(null)
+        setTab('inspect')
+        setSpot({ fx: r.width ? (e.clientX - r.left) / r.width : 0, fy: r.height ? (e.clientY - r.top) / r.height : 0 })
+        setFocusNote(null)
+        return
+      }
       e.preventDefault()
       e.stopPropagation()
       if ('scGuideDrag' in document.documentElement.dataset) return // the end of a guide drag, not a pick
@@ -1901,7 +2005,7 @@ export default function Scootch({ notesApi: notesUrl = '/api/notes', tokens, tab
       setFocusNote(null)
     }
     const block = (e) => {
-      if (!isScootchNode(e.target) && pickableRef.current(e.target)) {
+      if (!isScootchNode(e.target) && pickableRef.current(e.target) && !theirs(e)) {
         e.preventDefault()
         e.stopPropagation()
       }
@@ -2149,9 +2253,15 @@ export default function Scootch({ notesApi: notesUrl = '/api/notes', tokens, tab
     flash('Copied')
   }
 
+  // A webhook that takes notes from the list: Send posts every open note
+  const webhookList = settings.send === 'webhook' && !settings.webhookEach && !!settings.webhook
+  const send = async () => flash((await sendToWebhook(settings.webhook, openNotes.map((it) => it.note))) ? 'Sent' : 'Couldn’t send: check the URL')
+
   const d = selected ? describe(selected) : null
   const comps = selected ? componentPath(selected) : []
   const isDocked = active && docked
+
+  if (hidden) return null
 
   return (
     <>
@@ -2228,15 +2338,21 @@ export default function Scootch({ notesApi: notesUrl = '/api/notes', tokens, tab
             onChanges={openCount > 0 ? () => setTab(listOpen ? 'inspect' : 'changes') : undefined}
             theme={theme}
             onTheme={flipTheme}
+            settings={settingsOpen}
+            onSettings={embed ? undefined : () => setTab(settingsOpen ? 'inspect' : 'settings')}
             embed={embed}
             grab={isDocked || embed ? undefined : { onPointerDown: grabPanel, onPointerMove: movePanel, onPointerUp: dropPanel, onPointerCancel: dropPanel }}
           />
-          {!listOpen && <PanelTabs tabs={tabs} tabId={tabId} onTab={setTab} />}
+          {!listOpen && !settingsOpen && <PanelTabs tabs={tabs} tabId={tabId} onTab={setTab} />}
           {drawing && <p className="sc-note sc-bar-note">Drag to sketch. ⇧D or Esc to stop</p>}
           {draft.length > 0 && (
             <SketchBox count={draft.length} onSave={saveSketch} onUndo={() => setDraft((d) => d.slice(0, -1))} onClear={() => setDraft([])} />
           )}
-          {listOpen ? (
+          {settingsOpen ? (
+            <ScrollArea className="sc-scroll-area">
+              <SettingsPage settings={settings} set={setSetting} mcp={mcp} />
+            </ScrollArea>
+          ) : listOpen ? (
             <ChangesList
               rows={items.map((it) => ({
                 id: it.id,
@@ -2289,7 +2405,9 @@ export default function Scootch({ notesApi: notesUrl = '/api/notes', tokens, tab
                 onDeselect={() => setSelected(null)}
               />
               <PanelScroll>
-                <ElementSections key={pageTheme} el={selected} record={record} reset={sectionReset} />
+                <UnitsContext.Provider value={settings.units}>
+                  <ElementSections key={pageTheme} el={selected} record={record} reset={sectionReset} />
+                </UnitsContext.Provider>
                 <ControlSections selected={selected} />
               </PanelScroll>
               {/* Pinned under the values, outside the scroll: it focuses itself, which would otherwise
@@ -2315,9 +2433,10 @@ export default function Scootch({ notesApi: notesUrl = '/api/notes', tokens, tab
             </>
           )}
 
-          {(items.length > 0 || note || notesApi.error) && (
+          {!settingsOpen && (items.length > 0 || note || notesApi.error) && (
             <PanelFoot
               onCopy={items.length > 0 ? copy : null}
+              onSend={webhookList && openNotes.length > 0 ? send : null}
               onReset={resetList}
               onViewAll={listOpen ? null : () => setTab('changes')}
               count={openCount}

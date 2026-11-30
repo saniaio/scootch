@@ -16,11 +16,13 @@ type SelectProps = Omit<ComponentProps<typeof BaseSelect.Root<string>>, 'items' 
   placeholder?: string
   label?: ReactNode
   variant?: 'field' | 'bar'
+  /** Which edge of the trigger the list lines up with (default: centred under it) */
+  align?: 'start' | 'center' | 'end'
   /** Name for screen readers when there's no visible label */
   'aria-label'?: string
 }
 
-export default function Select({ options, placeholder = 'Select…', label, variant = 'field', 'aria-label': ariaLabel, ...props }: SelectProps) {
+export default function Select({ options, placeholder = 'Select…', label, variant = 'field', align, 'aria-label': ariaLabel, ...props }: SelectProps) {
   return (
     <BaseSelect.Root items={options} {...props}>
       {label && variant === 'field' && <BaseSelect.Label className="sc-ui-field-label">{label}</BaseSelect.Label>}
@@ -33,7 +35,7 @@ export default function Select({ options, placeholder = 'Select…', label, vari
         </BaseSelect.Icon>
       </BaseSelect.Trigger>
       <BaseSelect.Portal>
-        <BaseSelect.Positioner className="sc-ui-positioner" sideOffset={4} alignItemWithTrigger={false}>
+        <BaseSelect.Positioner className="sc-ui-positioner" sideOffset={4} align={align} alignItemWithTrigger={false}>
           <BaseSelect.Popup className="sc-ui-popup sc-ui-popup-list">
             <PopupScroll>
             <OptionHighlight />

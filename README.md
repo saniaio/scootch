@@ -16,6 +16,7 @@ The bar at the top holds the tools:
 - **Rulers (⇧R):** rulers on the top and left edges, like Figma. They push the page in rather than cover it (sticky elements move down to clear the top ruler). Drag a guide out of a ruler, drag it to move it (it snaps to the selected element's edges and centre), or drag it back onto the ruler to remove it. Double-click the corner to clear them all.
 - **Dock:** the panel sits beside the page at full height, like the browser's inspect panel, so nothing is hidden under it. Drag its left edge to resize it. Docked, the page lays out as it would in a window as narrow as the page: the width conditions in its stylesheets' `@media` rules move up by the dock's width, and go back when you undock or close Scootch. `vw` and `vh` units, and `matchMedia()` in your own scripts, still see the whole window. Floating, drag the panel by its bar: its home on the right edge shows while you drag, and it snaps back there when dropped near it.
 - **Theme:** switches the panel between light and dark. It changes the panel only, never your page.
+- **Settings:** the gear (below).
 - **Close.**
 
 Leave notes pinned to elements from the comment box under the values. Adjustments save themselves as notes too, one per element, kept up to date as you tweak. Notes and adjusted elements get numbered markers on the page and one numbered list: open it with **View all** at the bottom of the panel, or the list icon in the bar. Click an item to go to it. **Copy** copies them all as text; **Reset**, in the list, undoes every adjustment and marks every note resolved.
@@ -181,13 +182,37 @@ function Card() {
 - A changed value is listed with Scootch's other changes and saved as a note. Type **sc** and your agent writes the new values into the code as the defaults.
 - In a production build it registers nothing and returns the values in your code.
 
+## Settings
+
+The gear, last of the bar's tools, opens Settings. They're remembered in your browser.
+
+- **Theme:** Page (the default) follows your page's light or dark. The sun and moon in the bar pick Light or Dark for the panel, and that holds until you set it back to Page.
+- **Units:** what font size and line height show in: px, rem or em. Each field can still switch on its own.
+- **Wiggle to hide:** hold ⌘ and shake the mouse left and right (2 shakes by default, or 3, or off) to hide Scootch completely, pill and all, for a demo or a screen share. It stays hidden through reloads. Shake again to bring the pill back, or press ⌥I to bring it back open.
+- **Block interactions:** what doesn't react while Scootch is open, so a click only selects: links, buttons and hovers (all three by default). An unblocked link or button works as usual and is selected too. Hovers are held still by making your page's `:hover` rules match nothing but Scootch while it's open, and put back when it closes. Hold **⌥** to use the page as usual for a moment.
+- **Send to:** where notes go. They're always saved to `.notes/notes.json`; MCP and Webhook add to that (below).
+
+### MCP
+
+Scootch has an MCP server, so an agent can read your notes, answer them and mark them resolved without being told where the file is. In your app's folder:
+
+```bash
+claude mcp add scootch -- npx scootch mcp
+```
+
+Settings › Send to › MCP copies that command, and shows a green dot while an agent has the server running. Its tools are `list_notes`, `resolve_note` and `reply_to_note`. Any MCP client works the same way: run `npx scootch mcp` from the app's folder (or pass `--dir` to point at another `.notes`).
+
+### Webhooks
+
+Settings › Send to › Webhook posts notes as JSON to a URL of yours, `{ source: 'scootch', page, notes }`: each note as it's made, or the open ones when you press **Send** under the list. Your dev server sends them (through the notes handler), since a browser can't post to most sites itself.
+
 ## Options
 
 - `notesApi`: where notes are saved (default `/api/notes`)
 - `tokens`: the prefixes above
 - `tabs`: your own tabs beside Inspect, as `[{ id, label, render }]`
 
-The panel follows your page: on a dark page it opens dark. Its light / dark button changes the panel only, never your page, and that choice lasts until the page itself switches theme.
+The panel follows your page: on a dark page it opens dark. Its light / dark button changes the panel only, never your page, and sets Settings › Theme (above).
 
 Besides the default export, the package exports `Scootch` (without the production check), `ScootchEmbed` (below), `useControls` (above) and `configure` (set the token prefixes without the prop).
 

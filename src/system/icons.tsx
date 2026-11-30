@@ -74,6 +74,18 @@ const lucideSet = {
     tags: ["gap","spacing","space","between","padding","margin"],
     nodes: [["path",{"d":"M3 21v-3a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v3"}],["path",{"d":"M3 3v3a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V3"}]],
   },
+  Gear: {
+    lucide: 'settings',
+    tags: ["cog","cogwheel","gear","pinion","sprocket","settings"],
+    nodes: [["path",{"d":"M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915"}],["circle",{"cx":12,"cy":12,"r":3}]],
+    fill: {knockout: 0},
+  },
+  Info: {
+    lucide: 'info',
+    tags: ["alphabet","character","text","font","typography","about"],
+    nodes: [["circle",{"cx":12,"cy":12,"r":10}],["path",{"d":"M12 16v-4"}],["path",{"d":"M12 8h.01"}]],
+    fill: {knockout: 0},
+  },
   LetterSpacing: {
     lucide: 'letter-spacing',
     tags: ["alphabet","character","text","font","typography","tracking"],
@@ -349,6 +361,8 @@ export const CircleNotch = icons.CircleNotch
 export const Copy = icons.Copy
 export const GapHorizontal = icons.GapHorizontal
 export const GapVertical = icons.GapVertical
+export const Gear = icons.Gear
+export const Info = icons.Info
 export const LetterSpacing = icons.LetterSpacing
 export const LineHeight = icons.LineHeight
 export const ALargeSmall = icons.ALargeSmall
