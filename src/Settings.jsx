@@ -128,12 +128,14 @@ export const DEFAULT_SETTINGS = {
   webhook: '',
   webhookEach: false, // post each note as it's made, or from the list's Send
   ink: null, // the sketch colour picked while drawing, or null for the accent
+  layout: 'bar', // 'bar': the bar at the bottom, the panel only for what's picked; 'panel': the side panel with its bar on top
 }
 const CHOICES = {
   theme: ['page', 'light', 'dark'],
   units: ['px', 'rem', 'em'],
   wiggle: [2, 3, 0],
   send: ['file', 'mcp', 'webhook'],
+  layout: ['bar', 'panel'],
 }
 // A setting saved by an older Scootch, or by hand, that isn't one of the choices goes back to its default
 export function cleanSettings(saved) {
@@ -153,6 +155,36 @@ export const UnitsContext = createContext('px')
 export const MCP_COMMAND = 'claude mcp add scootch -- npx scootch mcp'
 
 // ---- The page ----
+
+// The two layouts, drawn like the Tokens page's surfaces: the page as a tile on the background, and
+// Scootch's pieces as surfaces on it, lifted by their shadow
+function LayoutDrawing({ kind }) {
+  return (
+    <span className="sc-layout-page" data-kind={kind} aria-hidden>
+      <span className="sc-layout-panel" />
+      {kind === 'bar' && <span className="sc-layout-bar" />}
+    </span>
+  )
+}
+
+const LAYOUTS = [
+  ['bar', 'Bottom bar'],
+  ['panel', 'Side panel'],
+]
+
+// Pick a layout by its drawing. Like the panel's tabs: grey until hovered, the picked one on a grey fill
+export function LayoutPicker({ value, onChange }) {
+  return (
+    <div className="sc-layouts" role="radiogroup" aria-label="Layout">
+      {LAYOUTS.map(([v, label]) => (
+        <button key={v} role="radio" aria-checked={value === v} className="sc-layout" onClick={() => onChange(v)}>
+          <LayoutDrawing kind={v} />
+          <span className="sc-layout-label">{label}</span>
+        </button>
+      ))}
+    </div>
+  )
+}
 
 function Section({ title, tight, children }) {
   return (
@@ -229,17 +261,19 @@ const SEND_HELP = {
 }
 
 // Each key is a keycap; a word in [brackets] is said, not pressed
+// The shortcuts, in the bar's order left to right (inspect, draw | rulers, dock), then light or dark,
+// settings and the rest. The same in both layouts
 const SHORTCUTS = [
-  ['Open or close', ['⌥', 'I']],
   ['Inspect', ['⇧', 'V']],
   ['Draw', ['⇧', 'P']],
-  ['Settings', ['⇧', ',']],
   ['Rulers', ['⇧', 'R']],
   ['Dock', ['⇧', 'D']],
-  ['Light or dark', ['⇧', 'T']],
-  ['Deselect', ['Esc']],
+  ['Light/Dark', ['⇧', 'T']],
+  ['Settings', ['⇧', ',']],
+  ['Close', ['Esc']],
   ['Use the page', ['[hold]', '⌥']],
-  ['Show or hide', ['⌘', '[wiggle]']],
+  ['Show or hide', ['⌥', 'I']],
+  ['Wiggle to hide', ['⌘', '[wiggle]']],
 ]
 const SYMBOLS = new Set(['⌘', '⌥', '⇧', '⌃'])
 
@@ -269,26 +303,25 @@ const Cmd = ({ children }) => (
 
 // settings: as cleanSettings gives them; set(key, value) changes one. mcp: whether an agent has Scootch's
 // MCP server running (null while it isn't known)
-export default function SettingsPage({ settings, set, mcp = null }) {
+export default function SettingsPage({ settings, set, mcp = null, bar = false }) {
   const s = settings
   return (
     <div className="sc-scroll sc-settings">
-      <Section>
-        <Row label="Version" hug>
-          <span className="sc-version">v {VERSION}</span>
-        </Row>
+
+      <Section title="Layout">
+        <LayoutPicker value={s.layout} onChange={(v) => set('layout', v)} />
       </Section>
 
       <Section title="Preferences">
         <Choice
           label="Theme"
-          help="Page follows the page’s light or dark. Light or Dark keeps the panel in one. ⇧T flips between them."
+          help="Auto follows the page’s light or dark. Light or Dark keeps the panel in one. ⇧T flips between them."
           value={s.theme}
           onChange={(v) => set('theme', v)}
           options={[
-            ['page', 'Page'],
-            ['light', <span className="sc-option-icon"><Sun size={12} />Light</span>],
-            ['dark', <span className="sc-option-icon"><Moon size={12} />Dark</span>],
+            ['page', 'Auto (Page)'],
+            ['light', <span className="sc-option-icon">Light<Sun size={12} /></span>],
+            ['dark', <span className="sc-option-icon">Dark<Moon size={12} /></span>],
           ]}
         />
         <Choice
@@ -300,7 +333,7 @@ export default function SettingsPage({ settings, set, mcp = null }) {
         />
         <Choice
           label="Wiggle to hide"
-          help="Hold ⌘ and shake the mouse left and right to hide Scootch completely, through reloads. Shake again or press ⌥I to bring it back."
+          help="Hold ⌘ and shake the mouse left and right to hide Scootch completely, through reloads. Shake again, or press ⌥I, to bring it back."
           value={String(s.wiggle)}
           onChange={(v) => set('wiggle', Number(v))}
           options={[['2', <Cmd key="2">2 shakes</Cmd>], ['3', <Cmd key="3">3 shakes</Cmd>], ['0', 'Off']]}
@@ -366,6 +399,15 @@ export default function SettingsPage({ settings, set, mcp = null }) {
           ))}
         </dl>
       </Section>
+
+      {/* Last, the version. The bottom bar's panel has it at its top already */}
+      {!bar && (
+        <Section>
+          <Row label="Version" hug>
+            <span className="sc-version">v {VERSION}</span>
+          </Row>
+        </Section>
+      )}
     </div>
   )
 }

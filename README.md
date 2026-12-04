@@ -1,6 +1,6 @@
 # Scootch
 
-A dev-only inspector for any React app. Press **⌥I**, click an element and see, in sections that fold away:
+A dev-only inspector for any React app. Its bar sits at the bottom of the page: click an element and see, in sections that fold away:
 
 - **Spacing:** margin and padding as a box model, against your spacing tokens, then width and height. A min or max shows when one is set; the + shows the rest
 - **Display:** block, flex, grid or none; direction, wrap, justify, where the children sit (an anchor grid) and gap
@@ -10,7 +10,7 @@ A dev-only inspector for any React app. Press **⌥I**, click an element and see
 
 Each value shows as a token (written with a token), a match (a raw value that equals a token) or rogue (no token). Edit values live: drag or type a number, or pick a token. On the page, drag a margin, padding or gap band to change it: it snaps to your spacing tokens, and holding ⌘ (Ctrl on Windows) scrubs any value. Colour lists switch between a list and a grid of swatches. Each section can reset its own changes.
 
-The bar at the top has two groups. On the left, the panels, one at a time:
+The bar has two groups. On the left, the panels, one at a time:
 
 - **List:** every note and adjustment (below). Greyed out until there's one.
 - **Inspect (⇧V):** click any element to see and adjust its values. The panel is here whenever it isn't on another one.
@@ -46,9 +46,9 @@ Add Scootch to this project. It is a dev-only inspector for React apps: it rende
 2. Find where the app is mounted (Next.js: the root layout; Vite: main.tsx). Import Scootch from 'scootch' and render <Scootch /> once, next to the app. It brings its own styles: there is no CSS file to import.
 3. Make notes save to .notes/notes.json. Next.js: add app/api/notes/route.js that re-exports GET, POST, PATCH and DELETE from 'scootch/next'. Vite: add scootchNotes() from 'scootch/vite' to the plugins.
 4. Add .notes/ to .gitignore.
-5. Start the dev server and check that ⌥I opens the panel.
+5. Start the dev server and check that Scootch's bar shows at the bottom of the page.
 6. From now on, when I say "sc": read .notes/notes.json, act on every open note, then mark each one resolved with a one-line reply. Save that to your project instructions file (AGENTS.md, CLAUDE.md or the like) so it holds in every future session, for you and for any other agent.
-7. When it all works, tell me: "Scootch is installed. Press ⌥I to open it, and type sc whenever you want me to check your notes."
+7. When it all works, tell me: "Scootch is installed. Click anything on the page to inspect it, and type sc whenever you want me to check your notes."
 ```
 
 **sc** is the shortcut: type it to your agent and it reads the notes you left with Scootch, acts on each one and marks it resolved. It works with any agent, because the notes are a plain file (`.notes/notes.json`) and the shortcut is a line in your project's instructions.
@@ -190,9 +190,10 @@ function Card() {
 
 The gear, last of the bar's tools, opens Settings. They're remembered in your browser.
 
-- **Theme:** Page (the default) follows your page's light or dark. Light or Dark keeps the panel in one, until you set it back to Page. ⇧T flips between them. It changes the panel only, never your page.
+- **Layout:** Bottom bar (the default): the bar sits at the bottom centre, and the panel opens top right only for what's picked. Side panel: the panel with its bar on top, closing to a pill.
+- **Theme:** Auto (the default) follows your page's light or dark. Light or Dark keeps the panel in one, until you set it back to Auto. ⇧T flips between them. It changes the panel only, never your page.
 - **Units:** what font size and line height show in: px, rem or em. Each field can still switch on its own.
-- **Wiggle to hide:** hold ⌘ and shake the mouse left and right (2 shakes by default, or 3, or off) to hide Scootch completely, pill and all, for a demo or a screen share. It stays hidden through reloads. Shake again to bring it back as it was (open if it was open), or press ⌥I to bring it back open.
+- **Wiggle to hide:** hold ⌘ and shake the mouse left and right (2 shakes by default, or 3, or off) to hide Scootch completely, pill and all, for a demo or a screen share. It stays hidden through reloads. Shake again, or press ⌥I, to bring it back as it was.
 - **Block interactions:** what doesn't react while Scootch is open, so a click only selects: links, buttons and hovers (all three by default). An unblocked link or button works as usual and is selected too. Hovers are held still by making your page's `:hover` rules match nothing but Scootch while it's open, and put back when it closes. Hold **⌥** to use the page as usual for a moment.
 - **Send to:** where notes go. They're always saved to `.notes/notes.json`; MCP and Webhook add to that (below).
 

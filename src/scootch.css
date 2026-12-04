@@ -2752,8 +2752,8 @@ html[data-scootch-active] .sc-ui-positioner {
 
 .sc-toggle {
   position: fixed;
+  top: var(--sc-edge);
   right: var(--sc-edge);
-  bottom: var(--sc-edge);
   z-index: 2147483001;
   display: inline-flex;
   align-items: center;
@@ -2778,8 +2778,8 @@ html[data-scootch-active] .sc-ui-positioner {
 
 .sc-toggle[data-specimen] {
   position: relative;
+  top: auto;
   right: auto;
-  bottom: auto;
   z-index: auto;
 }
 
@@ -2815,6 +2815,7 @@ html[data-scootch-active] .sc-ui-positioner {
 
 .sc-home[data-corner='panel'] {
   top: var(--sc-edge);
+  bottom: auto;
   width: var(--sc-size-344);
 }
 
@@ -3086,6 +3087,163 @@ html[data-scootch-active] .sc-ui-positioner {
 
 .sc-panel[data-rulers]:not([data-docked]) {
   top: calc(var(--sc-space-20) + var(--sc-edge));
+}
+
+.sc-toolbar {
+  position: fixed;
+  bottom: var(--sc-space-24);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  left: 50%;
+  z-index: 2147483002;
+  translate: -50% 0;
+  border-radius: var(--sc-radius-12);
+  background: var(--sc-surface-raised);
+  color: var(--sc-primary);
+  box-shadow:
+  0 12px 32px color-mix(in srgb, var(--sc-shadow-color) 18%, transparent),
+  0 3px 8px color-mix(in srgb, var(--sc-shadow-color) 10%, transparent);
+}
+
+.sc-toolbar[data-dragging] {
+  cursor: grabbing;
+}
+
+.sc-toolbar[data-snapping] {
+  transition: left var(--sc-dur-standard) var(--sc-ease-out), top var(--sc-dur-standard) var(--sc-ease-out);
+}
+
+.sc-home[data-corner='bar'] {
+  right: auto;
+  bottom: var(--sc-space-24);
+  left: 50%;
+  translate: -50% 0;
+}
+
+.sc-toolbar[data-theme='dark'] {
+  box-shadow:
+  0 0 0 var(--sc-border-width) var(--sc-shadow-ring),
+  0 12px 32px color-mix(in srgb, var(--sc-shadow-color) 18%, transparent),
+  0 3px 8px color-mix(in srgb, var(--sc-shadow-color) 10%, transparent);
+}
+
+.sc-toolbar .sc-bar {
+  padding: var(--sc-space-8);
+  border-bottom: 0;
+}
+
+.sc-toolbar .sc-icon {
+  width: var(--sc-size-control-regular);
+  height: var(--sc-size-control-regular);
+}
+
+.sc-panel-head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sc-space-8);
+  padding: var(--sc-space-12);
+  border-bottom: var(--sc-border-width) solid var(--sc-grey-8);
+}
+
+.sc-panel-head[data-grab] {
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+
+.sc-panel-head[data-grab]:active {
+  cursor: grabbing;
+}
+
+.sc-panel-head .sc-version {
+  color: var(--sc-grey-40);
+}
+
+.sc-panel:not([data-docked]):not([data-embed]) {
+  bottom: auto;
+  max-height: calc(100dvh - var(--sc-edge) * 2);
+}
+
+.sc-panel[data-rulers]:not([data-docked]):not([data-embed]) {
+  max-height: calc(100dvh - var(--sc-space-20) - var(--sc-edge) * 2);
+}
+
+.sc-panel:not([data-docked]):not([data-embed]) .sc-scroll-area {
+  flex: 0 1 auto;
+  min-height: 0;
+}
+
+.sc-layouts {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--sc-space-8);
+}
+
+.sc-layout {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sc-space-6);
+  min-width: 0;
+  padding: var(--sc-space-6);
+  border-radius: var(--sc-radius-8);
+  color: var(--sc-grey-40);
+  text-align: left;
+}
+
+.sc-layout:hover,
+.sc-layout[aria-checked='true'] {
+  color: var(--sc-primary);
+}
+
+.sc-layout[aria-checked='true'] {
+  background: var(--sc-grey-5);
+}
+
+.sc-layout-page {
+  position: relative;
+  display: block;
+  aspect-ratio: 3 / 2;
+  background: var(--sc-background);
+  border: var(--sc-border-width) solid var(--sc-grey-8);
+  border-radius: var(--sc-radius-8);
+}
+
+.sc-layout-panel,
+.sc-layout-bar {
+  position: absolute;
+  background: var(--sc-surface);
+  border-radius: var(--sc-radius-4);
+  box-shadow: var(--sc-shadow-4);
+}
+
+.sc-layout-page[data-kind='bar'] .sc-layout-panel {
+  top: var(--sc-space-6);
+  right: var(--sc-space-6);
+  width: 28%;
+  height: 55%;
+}
+
+.sc-layout-bar {
+  bottom: var(--sc-space-6);
+  left: 50%;
+  width: 34%;
+  height: var(--sc-space-8);
+  border-radius: var(--sc-radius-2);
+  translate: -50% 0;
+}
+
+.sc-layout-page[data-kind='panel'] .sc-layout-panel {
+  top: var(--sc-space-6);
+  right: var(--sc-space-6);
+  bottom: var(--sc-space-6);
+  width: 28%;
+}
+
+.sc-panel:not([data-embed]) .sc-draw-bar:last-child {
+  padding-bottom: calc(var(--sc-space-12) + var(--sc-space-24));
 }
 
 .sc-panel[data-snapping] {

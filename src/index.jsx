@@ -1,6 +1,6 @@
 'use client'
 
-// Scootch: ⌥I to check any element's spacing, layout, type, fill and border against your tokens,
+// Scootch: click any element to check its spacing, layout, type, fill and border against your tokens,
 // edit them live, and leave notes. Dev only: renders nothing in production builds.
 import Scootch from './Scootch'
 

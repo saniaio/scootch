@@ -1,6 +1,6 @@
 'use client'
 
-// Scootch: one tool for checking, adjusting and commenting on the page. Dev only; ⌥I opens it.
+// Scootch: one tool for checking, adjusting and commenting on the page. Dev only; the pill (or the bottom bar) opens it, ⌥I hides or shows it.
 //   Inspect – click any element to see its padding, margin, gap and type, whether each value is a
 //             token, and change it live (drag a value like Webflow, or pick a token).
 //   Comment – under the values, a comment box for the same element: type, Enter. No separate mode.
@@ -52,6 +52,7 @@ import {
 } from './inspect'
 import { changesOf, kindOf, optionsOf, resetControls, setControl, useControlGroups } from './controls'
 import { useStyles } from './styles'
+import { VERSION } from './version'
 import { atLine, noteWhere, shiftMedia } from './breakpoint'
 
 const SIDES = ['top', 'right', 'bottom', 'left']
@@ -1097,6 +1098,11 @@ const PANEL_WIDTH = 344 // floating; fixed (--size-344 in the CSS)
 // The window without its scrollbars: what CSS right / bottom measure from
 const viewport = () => ({ W: document.documentElement.clientWidth, H: document.documentElement.clientHeight })
 
+// The floating panel's spot as a style: kept from the top, as tall as what's in it, and no taller than the
+// window below that top (a stored height, from a drag, only places the pill on close)
+const floatingStyle = (p) =>
+  p ? { top: p.top, left: p.left, right: p.right, bottom: 'auto', maxHeight: `calc(100dvh - ${p.top}px - ${PANEL_EDGE}px)` } : undefined
+
 // inset: the rulers' thickness (top and left) when they're on, so the panel starts past them
 function panelPlacement(pillEl, inset = 0) {
   if (!pillEl) return null
@@ -1117,8 +1123,8 @@ function panelPlacement(pillEl, inset = 0) {
     right: fromLeft ? 'auto' : side,
   }
 }
-// Its homes: the bottom-right corner (the CSS default: PILL_EDGE from the right and bottom) and the top-right
-// one. Dropped this close to either, it snaps there. The top one is kept as a distance from the top, so
+// Its homes: the top-right corner (the CSS default, where it starts: PILL_EDGE from the right and top) and the
+// bottom-right one. Dropped this close to either, it snaps there. The top one is kept as a distance from the top, so
 // it stays put when the window changes height.
 const HOME = { right: PILL_EDGE, bottom: PILL_EDGE }
 const HOME_TOP = { right: PILL_EDGE, top: PILL_EDGE }
@@ -1157,10 +1163,10 @@ function useMovablePill(enabled) {
   const moved = useRef(false)
 
   useEffect(() => {
-    // Nothing saved (or storage blocked): the default corner. The top home is saved by name, so it
+    // Nothing saved (or storage blocked): the default corner, top right. The bottom home is saved by name, so it
     // follows PILL_EDGE when that changes.
     const saved = store.get(PILL_KEY, null)
-    if (saved === 'top') return setPos(HOME_TOP)
+    if (saved === 'bottom') return setPos(HOME)
     if (saved && Number.isFinite(saved.right) && (Number.isFinite(saved.bottom) || Number.isFinite(saved.top))) setPos(clampToWindow(saved, ref.current))
   }, [])
 
@@ -1206,9 +1212,9 @@ function useMovablePill(enabled) {
         setPos(home === 'top' ? { right: HOME_TOP.right, bottom: viewport().H - HOME_TOP.top - h } : HOME)
         setTimeout(() => {
           setSnapping(false)
-          setPos(home === 'top' ? HOME_TOP : null)
+          setPos(home === 'top' ? null : HOME)
         }, SNAP_MS)
-        remember(home === 'top' ? 'top' : null)
+        remember(home === 'top' ? null : 'bottom')
         return
       }
       remember(pos)
@@ -1242,6 +1248,92 @@ function useMovablePill(enabled) {
       remember(c)
     },
     handlers: { onPointerDown, onPointerMove, onPointerUp, onPointerCancel: onPointerUp },
+  }
+}
+
+// The bar layout's bar: dragged anywhere by its body (a drag that starts on a button doesn't click it),
+// and dropped near its home (bottom centre, BAR_EDGE up; centred on the page beside a docked panel) it
+// glides back there. Its spot is kept as { left, top }; null is home, from the CSS.
+const BAR_KEY = 'scootch-bar-spot'
+const BAR_EDGE = 24 // --space-24 in the CSS
+function useMovableBar(dockRight = 0) {
+  const ref = useRef(null)
+  const [pos, setPos] = useState(null)
+  const [dragging, setDragging] = useState(false)
+  const [snapping, setSnapping] = useState(false)
+  const drag = useRef(null)
+  const moved = useRef(false)
+  const size = () => ({ w: ref.current?.offsetWidth ?? 0, h: ref.current?.offsetHeight ?? 0 })
+  const clamp = (p) => {
+    const { w, h } = size()
+    const { W, H } = viewport()
+    return { left: Math.min(Math.max(EDGE, p.left), W - w - EDGE), top: Math.min(Math.max(EDGE, p.top), H - h - EDGE) }
+  }
+  const home = () => {
+    const { w, h } = size()
+    const { W, H } = viewport()
+    return { left: (W - dockRight - w) / 2, top: H - BAR_EDGE - h }
+  }
+  const near = (p) => !!p && Math.hypot(p.left - home().left, p.top - home().top) < SNAP
+
+  useEffect(() => {
+    const saved = store.get(BAR_KEY, null)
+    if (saved && Number.isFinite(saved.left) && Number.isFinite(saved.top)) setPos(clamp(saved))
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!pos) return
+    const onResize = () => setPos((p) => (p ? clamp(p) : p))
+    window.addEventListener('resize', onResize)
+    return () => window.removeEventListener('resize', onResize)
+  }, [pos]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const onPointerDown = (e) => {
+    if (e.button !== 0) return
+    const r = ref.current.getBoundingClientRect()
+    drag.current = { startX: e.clientX, startY: e.clientY, offX: e.clientX - r.left, offY: e.clientY - r.top, id: e.pointerId }
+    moved.current = false
+  }
+  const onPointerMove = (e) => {
+    const d = drag.current
+    if (!d) return
+    if (!moved.current) {
+      if (Math.hypot(e.clientX - d.startX, e.clientY - d.startY) < DRAG_THRESHOLD) return
+      moved.current = true
+      setDragging(true)
+      ref.current.setPointerCapture?.(d.id)
+    }
+    setPos(clamp({ left: e.clientX - d.offX, top: e.clientY - d.offY }))
+  }
+  const onPointerUp = () => {
+    if (!drag.current) return
+    drag.current = null
+    if (!moved.current) return
+    setDragging(false)
+    if (near(pos)) {
+      setSnapping(true)
+      setPos(home())
+      setTimeout(() => {
+        setSnapping(false)
+        setPos(null)
+      }, SNAP_MS)
+      store.remove(BAR_KEY)
+    } else store.set(BAR_KEY, pos)
+  }
+  // A drag that started on a button ends with a click on it: swallow that
+  const onClickCapture = (e) => {
+    if (!moved.current) return
+    moved.current = false
+    e.stopPropagation()
+    e.preventDefault()
+  }
+  return {
+    ref,
+    style: pos ? { left: pos.left, top: pos.top, bottom: 'auto', translate: 'none' } : dockRight ? { left: `calc((100vw - ${dockRight}px) / 2)` } : undefined,
+    dragging,
+    snapping,
+    // While dragging, its home shows; it lights up when a drop would snap there
+    home: dragging ? { near: near(pos), width: size().w, height: size().h } : null,
+    handlers: { onPointerDown, onPointerMove, onPointerUp, onPointerCancel: onPointerUp, onClickCapture },
   }
 }
 
@@ -1338,8 +1430,8 @@ function PanelScroll({ children }) {
   )
 }
 
-const RulerIcon = () => <RulerCorner size={16} />
-const DockIcon = () => <PanelRight size={16} />
+const RulerIcon = ({ size = 16 }) => <RulerCorner size={size} />
+const DockIcon = ({ size = 16 }) => <PanelRight size={size} />
 
 // ---- The panel's pieces. Scootch and ScootchSpecimen (its states laid out on a page) both use them ----
 
@@ -1464,16 +1556,25 @@ function InkPicker({ ink, onInk }) {
 // One bar: the name on the left, the tools on the right.
 // embed: the panel sits in the page (ScootchEmbed), so dock and close are left out: it is already in the
 // page and always open
-function PanelBar({ changes, onChanges, inspecting, onInspect, drawing, onDrawing, rulers, onRulers, docked, onDocked, onClose, theme, onTheme, settings, onSettings, grab, embed }) {
-  // Two groups, a short line between them. On the left, the panels: what the panel shows, one at a time
-  // (the list, inspecting, drawing, settings). On the right, the views: how it's shown (rulers, docked or
-  // floating, light or dark when embedded (the full Scootch has it in Settings), and close). onChanges: null greys the list's button (nothing in it yet); left out, there's none.
+function PanelBar({ changes, onChanges, inspecting, onInspect, drawing, onDrawing, rulers, onRulers, docked, onDocked, dockOff, onClose, theme, onTheme, settings, onSettings, grab, embed, bare }) {
+  // The bar layout's bar has bigger icons (18; the stroke stays 2px, as it does at any size)
+  const icon = bare ? 18 : 16
+  const settingsButton = (
+    <button className="sc-icon" aria-pressed={!!settings} title="Settings (⇧,)" aria-label="Settings" onClick={onSettings}>
+      <Gear size={icon} />
+    </button>
+  )
+  // Three groups, a short line between each. On the left, the panels: what the panel shows, one at a time
+  // (the list, inspecting, drawing). In the middle, the views: how it's shown (rulers, docked or floating,
+  // light or dark when embedded: the full Scootch has it in Settings). At the end, settings and close. onChanges: null greys the list's button (nothing in it yet); left out, there's none.
   // onInspect / onDrawing / onRulers: their buttons show only when given (embedded, only the tools it was given)
   return (
     <div className="sc-bar" data-grab={grab ? '' : undefined} {...grab}>
-      <span className="sc-name">
-        <Wordmark />
-      </span>
+      {!bare && (
+        <span className="sc-name">
+          <Wordmark />
+        </span>
+      )}
       <div className="sc-bar-tools">
         {/* The list of notes and adjustments; how many are open is on View all, at the bottom of the panel */}
         {onChanges !== undefined && (
@@ -1485,50 +1586,48 @@ function PanelBar({ changes, onChanges, inspecting, onInspect, drawing, onDrawin
             aria-label="Notes and changes"
             onClick={onChanges ?? undefined}
           >
-            <List size={16} />
+            <List size={icon} />
           </button>
         )}
         {onInspect && (
           <button className="sc-icon" aria-pressed={!!inspecting} title="Inspect (⇧V)" aria-label="Inspect" onClick={onInspect}>
-            <MousePointer size={16} />
+            <MousePointer size={icon} />
           </button>
         )}
         {onDrawing && (
           <button className="sc-icon" aria-pressed={!!drawing} title="Draw on the page (⇧P)" aria-label="Draw" onClick={onDrawing}>
-            <PencilSimple size={16} />
-          </button>
-        )}
-        {/* Settings: a page of the panel, like the list of notes */}
-        {onSettings && (
-          <button className="sc-icon" aria-pressed={!!settings} title="Settings (⇧,)" aria-label="Settings" onClick={onSettings}>
-            <Gear size={16} />
+            <PencilSimple size={icon} />
           </button>
         )}
         <span className="sc-bar-divider" aria-hidden />
         {onRulers && (
           <button className="sc-icon" aria-pressed={!!rulers} title={rulers ? 'Hide rulers (⇧R)' : 'Show rulers (⇧R)'} onClick={onRulers}>
-            <RulerIcon />
+            <RulerIcon size={icon} />
           </button>
         )}
-        {!embed && (
+        {!embed && onDocked && (
           <button
             className="sc-icon"
             aria-pressed={!!docked}
+            disabled={dockOff}
             title={docked ? 'Float the panel over the page (⇧D)' : 'Dock the panel beside the page (⇧D)'}
             onClick={onDocked}
           >
-            <DockIcon />
+            <DockIcon size={icon} />
           </button>
         )}
         {onTheme && (
           <button className="sc-icon" title={theme === 'dark' ? 'Light mode (⇧T)' : 'Dark mode (⇧T)'} aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'} onClick={onTheme}>
-            {theme === 'dark' ? <Sun size={16} /> : <Moon size={16} />}
+            {theme === 'dark' ? <Sun size={icon} /> : <Moon size={icon} />}
           </button>
         )}
-        {/* The pill hides while the panel is open, so close from here */}
-        {!embed && (
-          <button className="sc-icon" title="Close (⌥I)" onClick={onClose}>
-            <X size={16} />
+        {/* Settings (a page of the panel, like the list of notes) and close sit apart, at the end, in both
+            layouts. The pill hides while the panel is open, so close from here */}
+        {(onSettings || (!embed && onClose)) && <span className="sc-bar-divider" aria-hidden />}
+        {onSettings && settingsButton}
+        {!embed && onClose && (
+          <button className="sc-icon" title="Close (Esc)" onClick={onClose}>
+            <X size={icon} />
           </button>
         )}
       </div>
@@ -1676,15 +1775,20 @@ function ControlSections({ selected }) {
     ))
 }
 
-const EmptyHint = ({ embed }) =>
+// bar: the bottom bar's docked panel, which Esc doesn't close (the bar is always there)
+const EmptyHint = ({ embed, bar }) =>
   embed ? (
     <p className="sc-empty">Click any element beside this panel to inspect, adjust or comment on it.</p>
   ) : (
     <p className="sc-empty">
       Click any element to inspect, adjust or comment on it, or a ruler guide to comment on it. ⇧P to draw on the page.
-      <br />
-      <br />
-      Esc or ⌥I to close.
+      {!bar && (
+        <>
+          <br />
+          <br />
+          Esc to close.
+        </>
+      )}
     </p>
   )
 
@@ -1791,7 +1895,7 @@ function useRulersAway(scope, until) {
 // the browser, and steps aside while a full Scootch on the same page is open. `theme` is what it starts in.
 // `tools` is which of the bar's tools it has, of 'draw' and 'rulers' (none unless given): the page that
 // shows it decides. The full Scootch always has them all.
-export default function Scootch({ notesApi: notesUrl = '/api/notes', tokens, tabs = [], embed = false, scope, select, theme: startTheme, tools = [], rulersUntil } = {}) {
+export default function Scootch({ notesApi: notesUrl = '/api/notes', tokens, tabs = [], embed = false, scope, select, theme: startTheme, tools = [], rulersUntil, layout, startOpen = false } = {}) {
   useStyles() // its own stylesheet: no CSS import in the app
   const pageRead = usePageThemeRead()
   const pageTheme = pageRead ?? 'light'
@@ -1800,6 +1904,12 @@ export default function Scootch({ notesApi: notesUrl = '/api/notes', tokens, tab
   const [savedSettings, saveSettings] = usePersisted('scootch-settings', null)
   const settings = cleanSettings(embed ? null : savedSettings)
   const setSetting = useCallback((key, value) => saveSettings((s) => ({ ...cleanSettings(s), [key]: value })), [saveSettings])
+  // The layout (Settings › Layout, or the layout prop, which wins). 'bar': the bar sits on its own at the
+  // bottom centre of the window, and the panel shows only when there's something to show (an element or
+  // guide picked, drawing, the list or Settings), top right, as tall as what's in it, or docked beside the
+  // page. No pill and no close: the bar alone is the minimised state, so it's always open (only the wiggle
+  // hides it). 'panel': the side panel, its bar on top, and the pill when it's closed
+  const bar = !embed && (layout ?? settings.layout) === 'bar'
   const [embedTheme, setEmbedTheme] = usePersisted('scootch-embed-theme', 'page')
   const [theme, flipTheme] = useThemeChoice(embed ? embedTheme : settings.theme, embed ? setEmbedTheme : (v) => setSetting('theme', v), startTheme ?? pageRead)
   const flipThemeRef = useRef(flipTheme)
@@ -1816,8 +1926,8 @@ export default function Scootch({ notesApi: notesUrl = '/api/notes', tokens, tab
   }, [embed, pageRead])
   if (!embed) setNotesApi(notesUrl)
   useMemo(() => configure(tokens), [JSON.stringify(tokens ?? {})])
-  const [opened, setActive] = useState(false)
-  const active = embed || (opened && !hidden)
+  const [opened, setActive] = useState(startOpen)
+  const active = embed || ((opened || bar) && !hidden)
   const activeRef = useRef(active)
   activeRef.current = active
   // Embedded, the rulers' guides are kept apart from the full Scootch's (on the same site in dev)
@@ -1861,11 +1971,6 @@ export default function Scootch({ notesApi: notesUrl = '/api/notes', tokens, tab
   }
   // Docked, the page's @media goes by the page's width, as if the window were that narrow: its width
   // conditions move up by the dock's width, and go back on undocking, resizing (then again) and closing
-  const shiftDock = active && docked ? dockWidth : 0
-  useEffect(() => {
-    shiftMedia(shiftDock)
-    return () => shiftMedia(0)
-  }, [shiftDock])
   // The pill stays put while Scootch is open (no dragging then); floating, the panel opens from its spot.
   // Docked, the pill is hidden and measures as 0 × 0 at the top left, so the panel is only placed while it
   // shows, and placed again on undocking (it used to jump to the left edge)
@@ -1884,11 +1989,11 @@ export default function Scootch({ notesApi: notesUrl = '/api/notes', tokens, tab
   }, [active, docked, pill.pos, rulers]) // eslint-disable-line react-hooks/exhaustive-deps
   // Floating, the panel can be dragged by its bar (not its buttons). It keeps its height while it moves,
   // and on close the pill takes its place, so it opens there next time. While it moves its home shows
-  // (the right edge, full height); dropped near it, the panel glides back there, as the pill does.
+  // (top right, at the panel's own height); dropped near it, the panel glides back there, as the pill does.
   const panelRef = useRef(null)
   const panelDrag = useRef(null)
   const panelMoved = useRef(false)
-  const [panelHome, setPanelHome] = useState(null) // while dragging: { near }
+  const [panelHome, setPanelHome] = useState(null) // while dragging: { near, h }
   const [panelSnapping, setPanelSnapping] = useState(false)
   const panelHomeTop = PANEL_EDGE + (rulers ? RULER_SIZE : 0)
   const grabPanel = (e) => {
@@ -1905,7 +2010,7 @@ export default function Scootch({ notesApi: notesUrl = '/api/notes', tokens, tab
     const top = Math.min(Math.max(EDGE, e.clientY - d.dy), H - d.h - EDGE)
     panelMoved.current = true
     setPanelPos({ left, top, right: 'auto', bottom: 'auto', height: d.h })
-    setPanelHome({ near: Math.hypot(W - left - d.w - PANEL_EDGE, top - panelHomeTop) < SNAP })
+    setPanelHome({ near: Math.hypot(W - left - d.w - PANEL_EDGE, top - panelHomeTop) < SNAP, h: d.h })
   }
   const dropPanel = () => {
     if (!panelDrag.current) return
@@ -1913,15 +2018,16 @@ export default function Scootch({ notesApi: notesUrl = '/api/notes', tokens, tab
     const near = panelHome?.near
     setPanelHome(null)
     if (!near) return
-    // Glide to the right edge at full height, then hand the spot back to the CSS default
+    // Glide to the top right at its own height, then hand the spot back to the CSS default
     const { W, H } = viewport()
     setPanelSnapping(true)
-    setPanelPos({ left: W - PANEL_WIDTH - PANEL_EDGE, top: panelHomeTop, right: 'auto', bottom: 'auto', height: H - panelHomeTop - PANEL_EDGE })
+    setPanelPos({ left: W - PANEL_WIDTH - PANEL_EDGE, top: panelHomeTop, right: 'auto', bottom: 'auto', height: Math.min(panelHome.h, H - panelHomeTop - PANEL_EDGE) })
     panelMoved.current = false
     pill.goHome()
     setTimeout(() => {
       setPanelSnapping(false)
-      setPanelPos({ top: panelHomeTop, bottom: PANEL_EDGE, left: 'auto', right: PANEL_EDGE })
+      // The bottom bar's panel goes back to its CSS home
+      setPanelPos(bar ? null : { top: panelHomeTop, bottom: PANEL_EDGE, left: 'auto', right: PANEL_EDGE })
     }, SNAP_MS)
   }
   useEffect(() => {
@@ -1964,7 +2070,7 @@ export default function Scootch({ notesApi: notesUrl = '/api/notes', tokens, tab
   const [note, setNote] = useState('')
   const refresh = useForceUpdate()
 
-  // ⌥I toggles (and brings a hidden Scootch back, open); ⇧P draws while open
+  // ⌥I hides or shows Scootch; ⇧P draws while open
   const drawingRef = useRef(drawing)
   drawingRef.current = drawing
   const hiddenRef = useRef(hidden)
@@ -1973,12 +2079,11 @@ export default function Scootch({ notesApi: notesUrl = '/api/notes', tokens, tab
     const onKey = (e) => {
       // Embedded, the keys are the full Scootch's while it has the page
       if (embed && 'scootchActive' in document.documentElement.dataset) return
+      // ⌥I hides or shows Scootch completely (the pill or the bar too), as the wiggle does. Opening and
+      // closing are the pill and Esc
       if (!embed && e.altKey && e.code === 'KeyI') {
         e.preventDefault()
-        if (hiddenRef.current) {
-          setHidden(false)
-          setActive(true)
-        } else setActive((a) => !a)
+        setHidden(!hiddenRef.current)
       }
       const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName ?? '') || e.target?.isContentEditable
       // ⇧R shows or hides the rulers, as in Figma
@@ -2022,6 +2127,17 @@ export default function Scootch({ notesApi: notesUrl = '/api/notes', tokens, tab
       }
       // Esc leaves drawing, then closes Scootch, unless it's leaving a text box or the token list (they handle it first)
       // …or a library menu (a token menu) that was open when the key went down: Esc closes just the menu
+      // One Esc closes, even from Scootch's own text boxes: drawing stops (the sketch is saved), the list or
+      // Settings close, nothing stays picked. The side panel closes to its pill; the bottom bar is left on its own
+      if (!embed && e.key === 'Escape' && !menuOpen && (!typing || e.target.closest?.('[data-scootch]'))) {
+        e.target.blur?.()
+        setDrawing(false)
+        setTab('inspect')
+        setSelected(null)
+        setGuide(null)
+        if (!bar) setActive(false)
+        return
+      }
       if (e.key === 'Escape' && !typing && !menuOpen) {
         if (drawingRef.current) return setDrawing(false)
         // Embedded there is nothing to close: Esc only lets go of the element
@@ -2040,7 +2156,7 @@ export default function Scootch({ notesApi: notesUrl = '/api/notes', tokens, tab
       window.removeEventListener('keydown', before, true)
       window.removeEventListener('keydown', onKey)
     }
-  }, [setRulers, setHidden, setTab, setDocked, embed, canDraw, canRule])
+  }, [setRulers, setHidden, setTab, setDocked, embed, bar, canDraw, canRule])
 
   useEffect(() => {
     if (!active) setDrawing(false)
@@ -2463,13 +2579,68 @@ export default function Scootch({ notesApi: notesUrl = '/api/notes', tokens, tab
 
   const d = selected ? describe(selected) : null
   const comps = selected ? componentPath(selected) : []
-  const isDocked = active && docked
+  // In the bar layout the floating panel only opens for something to show; picking nothing shows no panel.
+  // Docked, it stays, with the same empty state as the side panel, so the page doesn't shift on every pick
+  const panelShows = !bar || docked || drawing || settingsOpen || listOpen || !!appTab || !!guide || !!selected
+  const isDocked = active && docked && panelShows
+  // Docked, the page's @media goes by the page's width, as if the window were that narrow: its width
+  // conditions move up by the dock's width, and go back on undocking, resizing (then again) and closing
+  const shiftDock = isDocked ? dockWidth : 0
+  useEffect(() => {
+    shiftMedia(shiftDock)
+    return () => shiftMedia(0)
+  }, [shiftDock])
+  const barMove = useMovableBar(shiftDock)
+
+  // The bar: the panels (list, inspect, draw, settings), then the views (rulers, dock, theme, close)
+  const panelBar = (
+      <PanelBar
+        drawing={drawing}
+        onDrawing={canDraw ? () => setDrawing((d) => !d) : undefined}
+        rulers={rulers}
+        onRulers={canRule ? () => setRulers((r) => !r) : undefined}
+        docked={docked}
+        onDocked={() => setDocked((v) => !v)}
+        onClose={bar ? undefined : () => setActive(false)}
+    bare={bar}
+    dockOff={bar && !panelShows}
+        changes={listOpen}
+        onChanges={
+          openCount > 0
+            ? () => {
+                // From drawing, the list leaves it (the sketch is saved) and opens, whatever was open before
+                if (drawing) return setDrawing(false), setTab('changes')
+                setTab(listOpen ? 'inspect' : 'changes')
+              }
+            : null
+        }
+        inspecting={!drawing && !listOpen && !settingsOpen}
+        onInspect={() => {
+          setDrawing(false)
+          setTab('inspect')
+        }}
+        theme={theme}
+        onTheme={embed ? flipTheme : undefined}
+        settings={!drawing && settingsOpen}
+        onSettings={
+          embed
+            ? undefined
+            : () => {
+                // From drawing, Settings leaves it (the sketch is saved) and opens
+                if (drawing) return setDrawing(false), setTab('settings')
+                setTab(settingsOpen ? 'inspect' : 'settings')
+              }
+        }
+        embed={embed}
+        grab={isDocked || embed || bar ? undefined : { onPointerDown: grabPanel, onPointerMove: movePanel, onPointerUp: dropPanel, onPointerCancel: dropPanel }}
+      />
+  )
 
   if (hidden) return null
 
   return (
     <>
-      {!embed && <button
+      {!embed && !bar && <button
         ref={pill.ref}
         data-scootch
         className="sc-toggle sc-text"
@@ -2485,12 +2656,12 @@ export default function Scootch({ notesApi: notesUrl = '/api/notes', tokens, tab
           if (pill.wasDrag()) return
           setActive((a) => !a)
         }}
-        title={active ? 'Scootch (⌥I)' : 'Scootch (⌥I). Drag to move'}
+        title={active ? 'Scootch' : 'Scootch. Drag to move'}
       >
         <PillContent count={openCount} />
       </button>}
 
-      {!embed && pill.homes &&
+      {!embed && !bar && pill.homes &&
         ['bottom', 'top'].map((corner) => (
           <div
             key={corner}
@@ -2502,7 +2673,7 @@ export default function Scootch({ notesApi: notesUrl = '/api/notes', tokens, tab
             style={{ width: pill.homes.width, height: pill.homes.height }}
           />
         ))}
-      {panelHome && <div data-scootch aria-hidden className="sc-home" data-corner="panel" data-rulers={rulers || undefined} data-near={panelHome.near || undefined} />}
+      {panelHome && <div data-scootch aria-hidden className="sc-home" data-corner="panel" data-rulers={rulers || undefined} data-near={panelHome.near || undefined} style={{ height: panelHome.h }} />}
       {/* The page moves aside for the rulers (top and left) and the docked panel (right), so they
           don't cover any of it */}
       {active && (rulers || isDocked) && (
@@ -2518,7 +2689,31 @@ export default function Scootch({ notesApi: notesUrl = '/api/notes', tokens, tab
       {active && <Markers items={items} activeId={focusNote} onOpen={openItem} />}
 
       {isDocked && <DockHandle width={dockWidth} setWidth={setDockWidth} />}
-      {active && (
+      {active && bar && barMove.home && (
+        <div
+          data-scootch
+          aria-hidden
+          className="sc-home"
+          data-corner="bar"
+          data-near={barMove.home.near || undefined}
+          style={{ width: barMove.home.width, height: barMove.home.height, ...(isDocked ? { left: `calc((100vw - ${dockWidth}px) / 2)` } : null) }}
+        />
+      )}
+      {active && bar && (
+        <div
+          data-scootch
+          ref={barMove.ref}
+          className="sc-toolbar sc-text"
+          data-theme={theme}
+          data-dragging={barMove.dragging || undefined}
+          data-snapping={barMove.snapping || undefined}
+          style={barMove.style}
+          {...barMove.handlers}
+        >
+          {panelBar}
+        </div>
+      )}
+      {active && panelShows && (
         <aside
           data-scootch
           ref={panelRef}
@@ -2527,47 +2722,23 @@ export default function Scootch({ notesApi: notesUrl = '/api/notes', tokens, tab
           data-docked={isDocked || undefined}
           data-rulers={rulers || undefined}
           data-embed={embed || undefined}
+          data-bar={bar || undefined}
           data-snapping={panelSnapping || undefined}
-          style={isDocked ? { width: dockWidth } : embed ? undefined : panelPos ?? undefined}
+          style={isDocked ? { width: dockWidth } : embed ? undefined : floatingStyle(panelPos)}
         >
-          <PanelBar
-            drawing={drawing}
-            onDrawing={canDraw ? () => setDrawing((d) => !d) : undefined}
-            rulers={rulers}
-            onRulers={canRule ? () => setRulers((r) => !r) : undefined}
-            docked={docked}
-            onDocked={() => setDocked((v) => !v)}
-            onClose={() => setActive(false)}
-            changes={listOpen}
-            onChanges={
-              openCount > 0
-                ? () => {
-                    // From drawing, the list leaves it (the sketch is saved) and opens, whatever was open before
-                    if (drawing) return setDrawing(false), setTab('changes')
-                    setTab(listOpen ? 'inspect' : 'changes')
-                  }
-                : null
-            }
-            inspecting={!drawing && !listOpen && !settingsOpen}
-            onInspect={() => {
-              setDrawing(false)
-              setTab('inspect')
-            }}
-            theme={theme}
-            onTheme={embed ? flipTheme : undefined}
-            settings={!drawing && settingsOpen}
-            onSettings={
-              embed
-                ? undefined
-                : () => {
-                    // From drawing, Settings leaves it (the sketch is saved) and opens
-                    if (drawing) return setDrawing(false), setTab('settings')
-                    setTab(settingsOpen ? 'inspect' : 'settings')
-                  }
-            }
-            embed={embed}
-            grab={isDocked || embed ? undefined : { onPointerDown: grabPanel, onPointerMove: movePanel, onPointerUp: dropPanel, onPointerCancel: dropPanel }}
-          />
+          {!bar && panelBar}
+          {/* The bar layout's panel names itself at the top, since the bar has no wordmark. Floating, the strip is
+        its handle, as the bar is in the side panel */}
+          {bar && (
+            <div
+              className="sc-panel-head"
+              data-grab={isDocked ? undefined : ''}
+              {...(isDocked ? null : { onPointerDown: grabPanel, onPointerMove: movePanel, onPointerUp: dropPanel, onPointerCancel: dropPanel })}
+            >
+              <Wordmark />
+              <span className="sc-version">v {VERSION}</span>
+            </div>
+          )}
           {/* Drawing: just the drawing. Nothing can be picked meanwhile, so inspecting, the tabs and the
               list stay out of the way until it stops */}
           {!drawing && !listOpen && !settingsOpen && <PanelTabs tabs={tabs} tabId={tabId} onTab={setTab} />}
@@ -2600,7 +2771,16 @@ export default function Scootch({ notesApi: notesUrl = '/api/notes', tokens, tab
           )}
           {drawing ? null : settingsOpen ? (
             <ScrollArea className="sc-scroll-area">
-              <SettingsPage settings={settings} set={setSetting} mcp={mcp} />
+              <SettingsPage
+                settings={settings}
+                set={(key, value) => {
+                  // Switching to the side panel keeps it open, on Settings, where the switch was made
+                  if (key === 'layout' && value === 'panel') setActive(true)
+                  setSetting(key, value)
+                }}
+                mcp={mcp}
+                bar={bar}
+              />
             </ScrollArea>
           ) : listOpen ? (
             <ChangesList
@@ -2679,7 +2859,7 @@ export default function Scootch({ notesApi: notesUrl = '/api/notes', tokens, tab
             </>
           ) : (
             <>
-              <EmptyHint embed={embed} />
+              <EmptyHint embed={embed} bar={bar} />
             </>
           )}
 
