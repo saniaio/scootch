@@ -4,9 +4,10 @@
 // numbered marker stays pinned to where you clicked on it. Notes are saved in the project
 // (.notes/notes.json, through /api/notes) and re-found by their CSS path after a reload.
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { CommentBox as LibraryCommentBox, Marker, Textarea } from './system/index'
+import { CommentBox as LibraryCommentBox, Marker } from './system/index'
 import { componentPath, cssPath, describe, newId } from './inspect'
 import { noteWhere } from './breakpoint'
+import { PEN, penPath } from './pen'
 
 let API = '/api/notes'
 // Set by <Scootch notesApi>
@@ -37,7 +38,9 @@ const json = (method, body) =>
 // A note: { id, page, kind: 'note' | 'changes' | 'sketch', path, fx, fy, comment, short, text, components,
 //           status: 'open' | 'resolved', reply }. fx / fy place the marker inside the element (0–1 of its
 // width / height), so it follows the element when the page moves. A sketch also has strokes: freehand
-// lines drawn over the element, each a list of [fx, fy] points in the same 0–1 space. Saved through
+// lines drawn over the element, each a list of [fx, fy, t, p] points in the same 0–1 space (t: ms into the
+// stroke; p: a pen's pressure, left out otherwise; older sketches have just [fx, fy]), and colors: each
+// stroke's colour, or null for the accent. Saved through
 // /api/notes to .notes/notes.json, where you (or an AI agent) read them, reply and mark them resolved.
 // local: keep the notes in memory only and never call the API (the embedded panel on a public page,
 // where there is no notes server). They last until the page is reloaded.
@@ -181,7 +184,7 @@ export function CommentBox({ notes, focusId, onAdd, onUpdate, onRemove, autoFocu
   )
 }
 
-/* ---------- Sketches: draw on the page (⇧D), then say what it means ---------- */
+/* ---------- Sketches: draw on the page (⇧P), a comment per stroke if you like ---------- */
 
 // Strokes are drawn in page coordinates (so they stay put while you scroll), then saved as fractions of
 // one element's box, like a marker's spot, so the sketch follows that element when the page moves.
@@ -218,63 +221,104 @@ export function anchorFor(strokes, within = null) {
 export function toRelative(strokes, el) {
   const r = pageRect(el)
   const f = (v) => Math.round(v * 10000) / 10000 // fine enough to stay sub-pixel on a tall page
-  const rel = strokes.map((s) => s.map(([x, y]) => [f(r.w ? (x - r.l) / r.w : 0), f(r.h ? (y - r.t) / r.h : 0)]))
+  // Time and pressure (pen.js) come along as they are
+  const rel = strokes.map((s) => s.map(([x, y, ...rest]) => [f(r.w ? (x - r.l) / r.w : 0), f(r.h ? (y - r.t) / r.h : 0), ...rest]))
   const pts = rel.flat()
   const mid = (i) => (Math.min(...pts.map((p) => p[i])) + Math.max(...pts.map((p) => p[i]))) / 2
   return { strokes: rel, fx: f(mid(0)), fy: f(mid(1)) }
 }
 
-// A smooth line through the points: a curve from each midpoint to the next, bending at the point between
-// them, so there are no corners where the samples join. A single point draws as a dot.
-const r1 = (v) => Math.round(v * 10) / 10
-const smooth = (pts) => {
-  const [x0, y0] = pts[0]
-  if (pts.length < 3) return `M${r1(x0)} ${r1(y0)}L${pts.map(([x, y]) => `${r1(x)} ${r1(y)}`).join(' ')}`
-  let d = `M${r1(x0)} ${r1(y0)}`
-  for (let i = 1; i < pts.length - 1; i++) {
-    const [x, y] = pts[i]
-    const [nx, ny] = pts[i + 1]
-    d += `Q${r1(x)} ${r1(y)} ${r1((x + nx) / 2)} ${r1((y + ny) / 2)}`
-  }
-  const [lx, ly] = pts[pts.length - 1]
-  return `${d}L${r1(lx)} ${r1(ly)}`
-}
-
-// The layer the sketches live on. Open sketch notes show on their elements; while drawing it takes
-// every drag as a stroke (one finger or pen too) and keeps the draft until it's saved or cleared.
+// The layer the sketches live on, drawn over everything (the page, Scootch's boxes and markers, the
+// rulers, the panel) and never taking the pointer itself. While drawing, a press that starts over the page
+// (embedded: over the scope only) is caught on its way down and becomes a stroke, one finger or pen too;
+// a press on Scootch's own parts (the panel, a marker) is theirs, and anywhere else is the page's, so an
+// embedded panel's page keeps its links and buttons. The draft is kept until it's saved or cleared.
 // canStart(el): whether a stroke may start over that element of the page (embedded: only over the scope)
-export function Sketches({ notes, draft, drawing, onDraft, canStart }) {
+// ink: the colour new strokes take (null: the accent); draftInk / onDraftInk: each draft stroke's colour.
+// Strokes draw as a pen (pen.js): every point keeps when it was drawn and, from a pen, how hard.
+// hoverStroke / selectedStroke: draft strokes picked out in the list, boxed on the page as inspect boxes an element
+const anywhere = () => true
+export function Sketches({ notes, draft, drawing, onDraft, canStart = anywhere, ink = null, draftInk = [], onDraftInk, hoverStroke = null, selectedStroke = null }) {
   useFrame(true) // follow scrolling and layout, like the markers
-  const svg = useRef(null)
   const stroke = useRef(null)
+  const started = useRef(0) // when the stroke began, so each point's time is counted from it
+  const inkRef = useRef(ink)
+  inkRef.current = ink
+  const canStartRef = useRef(canStart)
+  canStartRef.current = canStart
 
-  const down = (e) => {
-    if (!drawing || e.button !== 0) return
-    if (canStart && !canStart(pageUnder(e.clientX, e.clientY) ?? document.body)) return
-    e.preventDefault()
-    svg.current.setPointerCapture(e.pointerId)
+  const begin = (e) => {
     // The stroke itself, not the ref, goes into the update: it may run after the pointer has let go
-    const s = [[e.clientX + scrollX, e.clientY + scrollY]]
+    started.current = e.timeStamp
+    const s = [point(e)]
     stroke.current = s
     onDraft((d) => [...d, s])
+    onDraftInk?.((c) => [...c, inkRef.current])
   }
-  const move = (e) => {
-    if (!stroke.current) return
+  // [x, y on the page, ms since the stroke began, a pen's pressure (left out for a mouse or finger)]
+  const point = (ev) => {
+    const p = [ev.clientX + scrollX, ev.clientY + scrollY, Math.round(ev.timeStamp - started.current)]
+    if (ev.pointerType === 'pen') p.push(Math.round(ev.pressure * 100) / 100)
+    return p
+  }
+  const extend = (e) => {
     // Every sample the pointer gave since the last frame, not just the latest, so fast strokes keep their shape
-    const events = e.nativeEvent.getCoalescedEvents?.() ?? []
+    const events = e.getCoalescedEvents?.() ?? []
     const next = [...stroke.current]
     for (const ev of events.length ? events : [e]) {
-      const p = [ev.clientX + scrollX, ev.clientY + scrollY]
+      const p = point(ev)
       const last = next[next.length - 1]
-      if (Math.hypot(p[0] - last[0], p[1] - last[1]) >= 3) next.push(p) // skip hand jitter
+      if (Math.hypot(p[0] - last[0], p[1] - last[1]) >= 2) next.push(p) // skip hand jitter
     }
     if (next.length === stroke.current.length) return
     stroke.current = next
     onDraft((d) => [...d.slice(0, -1), next])
   }
-  const up = () => {
-    stroke.current = null
-  }
+
+  // A press that may start a stroke goes no further, so it isn't taken as a pick or a click; the drag is
+  // followed on the window until it lets go.
+  useEffect(() => {
+    if (!drawing) return
+    const root = document.documentElement
+    root.dataset.scootchDrawing = ''
+    let swallow = false // the click the browser sends after a stroke: not a pick, not a link
+    const press = (e) => {
+      swallow = false
+      if (e.button !== 0 || e.target.closest?.('[data-scootch], .sc-ui-positioner')) return
+      const el = pageUnder(e.clientX, e.clientY)
+      if (!el || !canStartRef.current(el)) return
+      e.preventDefault()
+      e.stopImmediatePropagation()
+      swallow = true
+      begin(e)
+    }
+    const move = (e) => stroke.current && extend(e)
+    const release = () => (stroke.current = null)
+    const click = (e) => {
+      if (!swallow) return
+      swallow = false
+      e.preventDefault()
+      e.stopImmediatePropagation()
+    }
+    // A mouse's own down (its pointerdown already started the stroke) mustn't start a text selection
+    const mouse = (e) => swallow && (e.preventDefault(), e.stopImmediatePropagation())
+    window.addEventListener('pointerdown', press, true)
+    window.addEventListener('mousedown', mouse, true)
+    window.addEventListener('pointermove', move, true)
+    window.addEventListener('pointerup', release, true)
+    window.addEventListener('pointercancel', release, true)
+    window.addEventListener('click', click, true)
+    return () => {
+      delete root.dataset.scootchDrawing
+      stroke.current = null
+      window.removeEventListener('pointerdown', press, true)
+      window.removeEventListener('mousedown', mouse, true)
+      window.removeEventListener('pointermove', move, true)
+      window.removeEventListener('pointerup', release, true)
+      window.removeEventListener('pointercancel', release, true)
+      window.removeEventListener('click', click, true)
+    }
+  }, [drawing])
 
   const saved = notes
     .filter((n) => n.kind === 'sketch' && n.status !== 'resolved' && n.strokes)
@@ -282,60 +326,49 @@ export function Sketches({ notes, draft, drawing, onDraft, canStart }) {
       const el = elementFor(n)
       if (!el?.isConnected) return []
       const r = el.getBoundingClientRect()
-      return n.strokes.map((s, i) => ({ key: `${n.id}-${i}`, pts: s.map(([fx, fy]) => [r.left + r.width * fx, r.top + r.height * fy]) }))
+      return n.strokes.map((s, i) => ({
+        key: `${n.id}-${i}`,
+        ink: n.colors?.[i],
+        pts: s.map(([fx, fy, ...rest]) => [r.left + r.width * fx, r.top + r.height * fy, ...rest]),
+      }))
     })
-  const live = draft.map((s, i) => ({ key: `draft-${i}`, pts: s.map(([x, y]) => [x - scrollX, y - scrollY]) }))
+  const live = draft.map((s, i) => ({ key: `draft-${i}`, ink: draftInk[i], pts: s.map(([x, y, ...rest]) => [x - scrollX, y - scrollY, ...rest]) }))
 
-  return (
-    <svg ref={svg} data-scootch className="sc-draw" data-on={drawing || undefined} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
-      {saved.map((s) => (
-        <path key={s.key} className="sc-stroke" d={smooth(s.pts)} />
-      ))}
-      {live.map((s) => (
-        <path key={s.key} className="sc-stroke" data-draft d={smooth(s.pts)} />
-      ))}
-    </svg>
-  )
-}
-
-// In the panel while there's a draft: say what the sketch means, Enter saves it as a note
-export function SketchBox({ count, onSave, onUndo, onClear }) {
-  const [text, setText] = useState('')
-  const save = () => {
-    const t = text.trim()
-    if (!t) return
-    onSave(t)
-    setText('')
+  // Around a draft stroke: its points, out by half the pen's width and a little room
+  const box = (i) => {
+    const pts = live[i]?.pts
+    if (!pts?.length) return null
+    const xs = pts.map((p) => p[0])
+    const ys = pts.map((p) => p[1])
+    const pad = PEN.size / 2 + 4
+    const left = Math.min(...xs) - pad
+    const top = Math.min(...ys) - pad
+    return { left, top, width: Math.max(...xs) + pad - left, height: Math.max(...ys) + pad - top }
   }
+  const outline = (i, kind) => {
+    const b = box(i)
+    return (
+      b && (
+        <div data-scootch className={`sc-boxes sc-boxes-${kind}`}>
+          <div className="sc-outline" style={b} />
+        </div>
+      )
+    )
+  }
+
   return (
-    <section className="sc-section sc-sketch">
-      <h4 className="sc-heading">
-        Sketch · {count} stroke{count === 1 ? '' : 's'}
-      </h4>
-      <Textarea
-        autoFocus
-        aria-label="What the sketch means"
-        placeholder="What the sketch means. Enter to save"
-        value={text}
-        minRows={2}
-        maxRows={6}
-        onChange={(e) => setText(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter' && !e.shiftKey) {
-            e.preventDefault()
-            save()
-          }
-          if (e.key === 'Escape') e.currentTarget.blur()
-        }}
-      />
-      <div className="sc-sketch-actions">
-        <button className="sc-link-btn" onClick={onUndo}>
-          Undo stroke
-        </button>
-        <button className="sc-link-btn" onClick={onClear}>
-          Clear
-        </button>
-      </div>
-    </section>
+    <>
+      {selectedStroke != null && outline(selectedStroke, 'selected')}
+      {hoverStroke != null && hoverStroke !== selectedStroke && outline(hoverStroke, 'hover')}
+      <svg data-scootch className="sc-draw">
+        {saved.map((s) => (
+          <path key={s.key} className="sc-stroke" d={penPath(s.pts)} style={s.ink ? { fill: s.ink } : undefined} />
+        ))}
+        {live.map((s) => (
+          <path key={s.key} className="sc-stroke" data-draft d={penPath(s.pts)} style={s.ink ? { fill: s.ink } : undefined} />
+        ))}
+      </svg>
+    </>
   )
 }
+

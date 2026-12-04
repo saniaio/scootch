@@ -36,6 +36,9 @@ export { useControls } from './controls'
  * @property {'light' | 'dark'} [theme]  Starting colour theme. Follows the page's theme by default.
  * @property {ScootchTool[]} [tools]  The bar's tools the panel has (`ScootchEmbed` only; none by
  *   default). The full Scootch always has them all. Dock and close are never in the embedded panel.
+ * @property {string} [rulersUntil]  CSS selector (`ScootchEmbed` only): the rulers slide out, top and
+ *   left, once this element's top has scrolled above the window, and back in when it returns. By default
+ *   they go once all of `scope` has scrolled out of view.
  */
 
 // The panel as part of a page, for showing Scootch off (a marketing site, a docs page). It renders where

@@ -127,6 +127,7 @@ export const DEFAULT_SETTINGS = {
   send: 'file', // 'file' | 'mcp' | 'webhook': notes are always saved to the file; the others add to it
   webhook: '',
   webhookEach: false, // post each note as it's made, or from the list's Send
+  ink: null, // the sketch colour picked while drawing, or null for the accent
 }
 const CHOICES = {
   theme: ['page', 'light', 'dark'],
@@ -142,6 +143,7 @@ export function cleanSettings(saved) {
   if (Array.isArray(saved.block)) s.block = BLOCKS.map(([v]) => v).filter((v) => saved.block.includes(v))
   if (typeof saved.webhook === 'string') s.webhook = saved.webhook
   if (typeof saved.webhookEach === 'boolean') s.webhookEach = saved.webhookEach
+  if (typeof saved.ink === 'string' && (typeof CSS === 'undefined' || CSS.supports('color', saved.ink))) s.ink = saved.ink
   return s
 }
 
@@ -229,8 +231,11 @@ const SEND_HELP = {
 // Each key is a keycap; a word in [brackets] is said, not pressed
 const SHORTCUTS = [
   ['Open or close', ['⌥', 'I']],
-  ['Draw', ['⇧', 'D']],
+  ['Inspect', ['⇧', 'V']],
+  ['Draw', ['⇧', 'P']],
+  ['Settings', ['⇧', ',']],
   ['Rulers', ['⇧', 'R']],
+  ['Dock', ['⇧', 'D']],
   ['Deselect', ['Esc']],
   ['Use the page', ['[hold]', '⌥']],
   ['Show or hide', ['⌘', '[wiggle]']],

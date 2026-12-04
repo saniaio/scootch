@@ -28,6 +28,7 @@
   --sc-dur-fast: 160ms;
   --sc-dur-instant: 80ms;
   --sc-dur-micro: 120ms;
+  --sc-dur-slow: 400ms;
   --sc-dur-standard: 240ms;
   --sc-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   --sc-ease-out-quart: cubic-bezier(0.25, 1, 0.5, 1);
@@ -76,8 +77,8 @@
   --sc-shadow-ring: var(--sc-grey-8);
   --sc-shadow-selected: 0 0 0 var(--sc-space-2) var(--sc-background), 0 0 0 calc(var(--sc-space-2) + var(--sc-space-4)) var(--sc-grey-12);
   --sc-size-240: 240px;
-  --sc-size-344: 344px;
   --sc-size-36: 36px;
+  --sc-size-360: 360px;
   --sc-size-control-m: 28px;
   --sc-size-control-regular: 32px;
   --sc-size-control-s: 24px;
@@ -143,6 +144,7 @@ html[data-scootch-page='dark'],
   --sc-dur-fast: 160ms;
   --sc-dur-instant: 80ms;
   --sc-dur-micro: 120ms;
+  --sc-dur-slow: 400ms;
   --sc-dur-standard: 240ms;
   --sc-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   --sc-ease-out-quart: cubic-bezier(0.25, 1, 0.5, 1);
@@ -191,8 +193,8 @@ html[data-scootch-page='dark'],
   --sc-shadow-ring: var(--sc-grey-8);
   --sc-shadow-selected: 0 0 0 var(--sc-space-2) var(--sc-background), 0 0 0 calc(var(--sc-space-2) + var(--sc-space-4)) var(--sc-grey-12);
   --sc-size-240: 240px;
-  --sc-size-344: 344px;
   --sc-size-36: 36px;
+  --sc-size-360: 360px;
   --sc-size-control-m: 28px;
   --sc-size-control-regular: 32px;
   --sc-size-control-s: 24px;
@@ -2481,6 +2483,10 @@ html[data-density='spacious'] .sc-ui-seg-row:not([data-size='compact']),
   max-height: 560px;
 }
 
+.sc-ui-token-list[data-colour] .sc-ui-token-scroll > .sc-ui-scroll-viewport {
+  max-height: calc((var(--sc-control-height) - var(--sc-space-4)) * 4.5 + var(--sc-space-4));
+}
+
 .sc-ui-token-picker {
   flex-shrink: 0;
   padding: var(--sc-space-12);
@@ -2809,7 +2815,7 @@ html[data-scootch-active] .sc-ui-positioner {
 
 .sc-home[data-corner='panel'] {
   top: var(--sc-edge);
-  width: var(--sc-size-344);
+  width: var(--sc-size-360);
 }
 
 .sc-home[data-corner='panel'][data-rulers] {
@@ -2841,7 +2847,7 @@ html[data-scootch-active] .sc-ui-positioner {
   z-index: 2147483001;
   display: flex;
   flex-direction: column;
-  width: var(--sc-size-344);
+  width: var(--sc-size-360);
   border-radius: var(--sc-radius-12);
   background: var(--sc-surface);
   color: var(--sc-primary);
@@ -2975,9 +2981,86 @@ html[data-scootch-active] .sc-ui-positioner {
   margin-left: auto;
 }
 
+.sc-bar-divider {
+  box-sizing: content-box;
+  width: var(--sc-border-width);
+  height: var(--sc-space-16);
+  padding-inline: var(--sc-space-4);
+  background: var(--sc-grey-8);
+  background-clip: content-box;
+}
+
+.sc-icon:disabled {
+  opacity: 0.4;
+  pointer-events: none;
+}
+
 .sc-bar-note {
   padding: var(--sc-space-6) var(--sc-space-12);
   border-bottom: var(--sc-border-width) solid var(--sc-grey-8);
+}
+
+.sc-draw-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sc-space-8);
+  padding: var(--sc-space-12);
+  border-bottom: none;
+}
+
+.sc-ink {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: var(--sc-space-8);
+}
+
+.sc-strokes {
+  flex-shrink: 0;
+  border-top: var(--sc-border-width) solid var(--sc-grey-8);
+}
+
+.sc-strokes .sc-scroll > .sc-section {
+  gap: var(--sc-space-8);
+}
+
+.sc-stroke-item {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sc-space-4);
+}
+
+.sc-stroke-name {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sc-space-8);
+  padding: var(--sc-space-0);
+  border: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.sc-stroke-item[data-selected] .sc-stroke-name {
+  color: var(--sc-accent);
+}
+
+.sc-ink-value {
+  color: var(--sc-primary);
+  font: var(--sc-text-code);
+  white-space: nowrap;
+}
+
+.sc-ink-swatch {
+  position: relative;
+  cursor: pointer;
+}
+
+.sc-ink-accent {
+  display: none;
+  color: var(--sc-accent);
 }
 
 .sc-panel[data-docked] {
@@ -3089,8 +3172,7 @@ html[data-sc-resizing] * {
   padding-bottom: var(--sc-space-12);
 }
 
-.sc-scroll > .sc-section > .sc-heading,
-.sc-sketch > .sc-heading {
+.sc-scroll > .sc-section > .sc-heading {
   height: var(--sc-space-32);
   padding-bottom: var(--sc-space-8);
 }
@@ -3445,25 +3527,24 @@ html[data-sc-resizing] * {
 .sc-draw {
   position: fixed;
   inset: var(--sc-space-0);
-  z-index: 2147482998;
+  z-index: 2147483005;
   width: 100%;
   height: 100%;
   overflow: visible;
   pointer-events: none;
 }
 
-.sc-draw[data-on] {
-  z-index: 2147483000;
-  pointer-events: auto;
+html[data-scootch-drawing][data-scootch-active],
+html[data-scootch-drawing][data-scootch-active] *,
+html[data-scootch-drawing] [data-scootch-scope],
+html[data-scootch-drawing] [data-scootch-scope] * {
   touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
 }
 
 .sc-stroke {
-  fill: none;
-  stroke: var(--sc-accent);
-  stroke-width: 2;
-  stroke-linecap: round;
-  stroke-linejoin: round;
+  fill: var(--sc-accent);
   opacity: 0.55;
 }
 
@@ -3471,32 +3552,10 @@ html[data-sc-resizing] * {
   opacity: 1;
 }
 
-.sc-sketch {
-  margin-inline: var(--sc-space-0);
-  padding: var(--sc-space-12);
-  border-bottom: var(--sc-border-width) solid var(--sc-grey-8);
-}
-
 .sc-comment {
   display: flex;
   flex-direction: column;
   gap: var(--sc-space-6);
-}
-
-.sc-sketch-actions {
-  display: flex;
-  align-items: center;
-  gap: var(--sc-space-8);
-  padding-top: var(--sc-space-4);
-  font: var(--sc-text-xs);
-}
-
-.sc-link-btn {
-  color: var(--sc-grey-40);
-}
-
-.sc-link-btn:hover {
-  color: var(--sc-primary);
 }
 
 .sc-ruler,
@@ -3524,6 +3583,38 @@ html[data-sc-resizing] * {
   width: var(--sc-space-20);
   height: var(--sc-space-20);
   box-shadow: inset calc(var(--sc-border-width) * -1) calc(var(--sc-border-width) * -1) 0 var(--sc-grey-8);
+}
+
+.sc-rulers[data-eased] .sc-ruler,
+.sc-rulers[data-eased] .sc-ruler-corner,
+.sc-rulers[data-eased] .sc-guide {
+  transition:
+  transform var(--sc-dur-slow) var(--sc-ease-out-quart),
+  opacity var(--sc-dur-slow) var(--sc-ease-out-quart);
+}
+
+.sc-rulers[data-away] .sc-ruler-x {
+  transform: translateY(-100%);
+}
+
+.sc-rulers[data-away] .sc-ruler-y {
+  transform: translateX(-100%);
+}
+
+.sc-rulers[data-away] .sc-ruler-corner {
+  transform: translate(-100%, -100%);
+}
+
+.sc-rulers[data-away] .sc-guide {
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sc-rulers[data-eased] .sc-ruler,
+  .sc-rulers[data-eased] .sc-ruler-corner,
+  .sc-rulers[data-eased] .sc-guide {
+    transition: none;
+  }
 }
 
 .sc-ruler-accent {

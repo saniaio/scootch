@@ -10,13 +10,18 @@ A dev-only inspector for any React app. Press **⌥I**, click an element and see
 
 Each value shows as a token (written with a token), a match (a raw value that equals a token) or rogue (no token). Edit values live: drag or type a number, or pick a token. On the page, drag a margin, padding or gap band to change it: it snaps to your spacing tokens, and holding ⌘ (Ctrl on Windows) scrubs any value. Colour lists switch between a list and a grid of swatches. Each section can reset its own changes.
 
-The bar at the top holds the tools:
+The bar at the top has two groups. On the left, the panels, one at a time:
 
-- **Draw (⇧D):** sketch over the page. The sketch is saved as a note pinned to the element under it, with its strokes, and shows there again next time.
+- **List:** every note and adjustment (below). Greyed out until there's one.
+- **Inspect (⇧V):** click any element to see and adjust its values. The panel is here whenever it isn't on another one.
+- **Draw (⇧P):** sketch over the page. The sketch is saved as a note pinned to the element under it, with its strokes, and shows there again next time.
+- **Settings (⇧,):** the gear (below).
+
+On the right, after a short line, the views: how the panel and page are shown.
+
 - **Rulers (⇧R):** rulers on the top and left edges, like Figma. They push the page in rather than cover it (sticky elements move down to clear the top ruler). Drag a guide out of a ruler, drag it to move it (it snaps to the selected element's edges and centre), or drag it back onto the ruler to remove it. Double-click the corner to clear them all.
-- **Dock:** the panel sits beside the page at full height, like the browser's inspect panel, so nothing is hidden under it. Drag its left edge to resize it. Docked, the page lays out as it would in a window as narrow as the page: the width conditions in its stylesheets' `@media` rules move up by the dock's width, and go back when you undock or close Scootch. `vw` and `vh` units, and `matchMedia()` in your own scripts, still see the whole window. Floating, drag the panel by its bar: its home on the right edge shows while you drag, and it snaps back there when dropped near it.
+- **Dock (⇧D):** the panel sits beside the page at full height, like the browser's inspect panel, so nothing is hidden under it. Drag its left edge to resize it. Docked, the page lays out as it would in a window as narrow as the page: the width conditions in its stylesheets' `@media` rules move up by the dock's width, and go back when you undock or close Scootch. `vw` and `vh` units, and `matchMedia()` in your own scripts, still see the whole window. Floating, drag the panel by its bar: its home on the right edge shows while you drag, and it snaps back there when dropped near it.
 - **Theme:** switches the panel between light and dark. It changes the panel only, never your page.
-- **Settings:** the gear (below).
 - **Close.**
 
 Leave notes pinned to elements from the comment box under the values. Adjustments save themselves as notes too, one per element, kept up to date as you tweak. Notes and adjusted elements get numbered markers on the page and one numbered list: open it with **View all** at the bottom of the panel, or the list icon in the bar. Click an item to go to it. **Copy** copies them all as text; **Reset**, in the list, undoes every adjustment and marks every note resolved.
@@ -223,12 +228,12 @@ To show Scootch working on a public page (its own website does this), mount `Sco
 ```jsx
 import { ScootchEmbed } from 'scootch'
 
-<div style={{ width: 344, height: 720 }}>
+<div style={{ width: 360, height: 720 }}>
   <ScootchEmbed scope=".hero" select=".hero-intro" theme="dark" tools={['draw', 'rulers']} />
 </div>
 ```
 
-It is always open and runs in production. Only elements inside `scope` (a CSS selector) can be picked; the rest of the page behaves as usual. `select` is the element it starts on, so there is something to try straight away. Notes stay in the browser and go when the page reloads. `tools` is which of the bar's tools it has: `'draw'` (⇧D) and `'rulers'` (⇧R), none unless given. They work as in the full Scootch, but a sketch can only start inside `scope`, and the rulers and their guides are remembered apart from the full Scootch's. Dock and close are never in it: the panel is already in the page and always open. If the full Scootch is open on the same page, the embedded one steps aside.
+It is always open and runs in production. Only elements inside `scope` (a CSS selector) can be picked; the rest of the page behaves as usual. `select` is the element it starts on, so there is something to try straight away. Notes stay in the browser and go when the page reloads. `tools` is which of the bar's tools it has: `'draw'` (⇧P) and `'rulers'` (⇧R), none unless given. They work as in the full Scootch, but a sketch can only start inside `scope` (the rest of the page keeps its links and buttons while drawing), the rulers start off on every visit, and their guides are remembered apart from the full Scootch's. The rulers slide out once the page has scrolled past `scope`, and back in when you scroll up; give `rulersUntil` (a CSS selector) to have them go once that element's top has scrolled above the window instead. Dock and close are never in it: the panel is already in the page and always open. If the full Scootch is open on the same page, the embedded one steps aside.
 
 Rendered on the server, the embedded panel is in the page before Scootch has added its styles. To have it styled from the first paint, import the stylesheet yourself, once: `import 'scootch/styles.css'`. The floating Scootch never needs this.
 

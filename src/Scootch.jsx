@@ -4,10 +4,11 @@
 //   Inspect – click any element to see its padding, margin, gap and type, whether each value is a
 //             token, and change it live (drag a value like Webflow, or pick a token).
 //   Comment – under the values, a comment box for the same element: type, Enter. No separate mode.
-//   Draw    – ⇧D (or the pencil in the bar): drag to sketch over the page, say what it means, Enter. The
-//             sketch is saved as a note pinned to the element under it, and drawn there from then on.
+//   Draw    – ⇧P (or the pen in the bar): drag to sketch over the page, a comment per stroke if you like.
+//             Stopping saves the sketch as a note pinned to the element under it, drawn there from then on.
 //   Rulers  – Figma-style rulers on the top and left edges; drag guides out of them (⇧R).
-// The tools' shortcuts are all Shift and a letter (⇧D, ⇧R, and ⇧G when there are grids), so they never fire while you type.
+// The tools' shortcuts are all Shift and a key (⇧V inspect, ⇧P draw, ⇧, settings, ⇧R rulers, and ⇧G when there are
+// grids), so they never fire while you type.
 //   Dock    – the panel can sit beside the page, like the browser's inspect panel, so nothing is
 //             hidden under it. The page's @media then goes by the page's width (breakpoint.js).
 //   Breakpoint – every note quietly records which breakpoint the window was in, worked out from the
@@ -21,9 +22,9 @@
 // /api/notes), where you (or an AI agent) read them, reply and mark them resolved.
 import { configure } from './tokens'
 import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { CommentBox, Markers, SketchBox, Sketches, anchorFor, elementFor, mcpRunning, sendToWebhook, setNotesApi, toRelative, useFrame, useNotes } from './Notes'
+import { CommentBox, Markers, Sketches, anchorFor, elementFor, mcpRunning, sendToWebhook, setNotesApi, toRelative, useFrame, useNotes } from './Notes'
 import SettingsPage, { UnitsContext, cleanSettings, useBlockHovers, useWiggle } from './Settings'
-import { ALargeSmall, Gear, Moon, Sun, AnchorGrid, ArrowCounterClockwise, ArrowDown, ArrowUp, ArrowLeftRight, ArrowRight, Bold, Button, CaretDown, Columns, GapHorizontal, GapVertical, JustifyAround, JustifyBetween, JustifyPacked, LineDashed, LineDotted, LineSolid, CornerRadius, Minus, NumberField, Rows, SidePicker, WrapText, LetterSpacing, LineHeight, List, PanelRight, PencilSimple, Plus, RulerCorner, SegmentedControl, ScrollArea, Select, Slider, Switch, Textarea, TokenField, Type, X, BoxModel as LibraryBoxModel, NoteList } from './system/index'
+import { ALargeSmall, ColorPicker, Gear, Moon, MousePointer, Sun, AnchorGrid, ArrowCounterClockwise, ArrowDown, ArrowUp, ArrowLeftRight, ArrowRight, Bold, Button, CaretDown, Columns, GapHorizontal, GapVertical, JustifyAround, JustifyBetween, JustifyPacked, LineDashed, LineDotted, LineSolid, CornerRadius, Minus, NumberField, Rows, SidePicker, WrapText, LetterSpacing, LineHeight, List, PanelRight, PencilSimple, Plus, RulerCorner, SegmentedControl, ScrollArea, Select, Slider, Switch, Textarea, TokenField, Type, X, BoxModel as LibraryBoxModel, NoteList } from './system/index'
 import Rulers, { RULER_SIZE } from './Rulers'
 import {
   colourTokens,
@@ -1091,7 +1092,7 @@ const EDGE = 8 // dragged freely, the pill and the panel keep this much of the w
 // than the panel. The CSS has the same two numbers (--sc-edge in scootch.css): change both together.
 const PILL_EDGE = 12
 const PANEL_EDGE = 8
-const PANEL_WIDTH = 344 // floating; fixed (--size-344 in the CSS)
+const PANEL_WIDTH = 360 // floating; fixed (--size-360 in the CSS)
 // The window without its scrollbars: what CSS right / bottom measure from
 const viewport = () => ({ W: document.documentElement.clientWidth, H: document.documentElement.clientHeight })
 
@@ -1265,7 +1266,7 @@ function usePersisted(key, initial) {
 
 // Docked, the panel takes the right edge at full height and the page narrows beside it.
 // Its left edge has a resize handle like the system's ResizeHandle: a hit area straddling the edge with
-// a small grip that grows on hover. Drag it; the arrow keys step 20px; double-click goes back to 344.
+// a small grip that grows on hover. Drag it; the arrow keys step 20px; double-click goes back to 360.
 // It sits outside the panel (which clips), fixed on the panel's edge.
 const DOCK_MIN = 320
 const DOCK_DEFAULT = PANEL_WIDTH
@@ -1387,60 +1388,143 @@ const Wordmark = () => (
   </svg>
 )
 
-// One bar: the name and the app's tabs on the left, the tools on the right
-// onDrawing / onRulers: their buttons show only when given (embedded, only the tools it was given)
+// While drawing, under the bar: how to draw, and the colour
+function DrawBar({ ink, onInk }) {
+  return (
+    <div className="sc-bar-note sc-draw-bar">
+      <p className="sc-label">Drag to sketch. ⇧P or Esc to stop</p>
+      <InkPicker ink={ink} onInk={onInk} />
+    </div>
+  )
+}
+
+// While drawing, under the hint: every stroke so far, each with its colour, to take one back, and a comment
+// under it. They're saved together as one sketch when drawing stops. inks: each stroke's colour (null: the
+// accent); comments: each stroke's comment
+function StrokeList({ inks, comments = [], onComment, onRemove, selected = null, onSelect, onHover }) {
+  return (
+    <ScrollArea className="sc-strokes" maxHeight="var(--size-240)">
+      <div className="sc-scroll">
+        <section className="sc-section">
+          <h3 className="sc-heading">Strokes</h3>
+          {inks.map((ink, i) => (
+            <div key={i} className="sc-stroke-item" data-selected={selected === i || undefined} onPointerEnter={() => onHover?.(i)} onPointerLeave={() => onHover?.(null)}>
+              <div className="sc-set-row">
+                {/* Picks the stroke out on the page, as inspect does an element; again lets it go */}
+                <button className="sc-stroke-name sc-ui-focus" aria-pressed={selected === i} onClick={() => onSelect?.(selected === i ? null : i)}>
+                  <span className="sc-ui-color-swatch" style={{ '--swatch': ink ?? 'var(--accent)' }} aria-hidden />
+                  Stroke {i + 1}
+                </button>
+                <button className="sc-icon sc-ui-hit" onClick={() => onRemove(i)} aria-label={`Remove stroke ${i + 1}`} title="Remove stroke">
+                  <X size={16} />
+                </button>
+              </div>
+              <Textarea
+                aria-label={`Comment on stroke ${i + 1}`}
+                placeholder="Comment"
+                minRows={1}
+                maxRows={4}
+                value={comments[i] ?? ''}
+                onFocus={() => onSelect?.(i)}
+                onChange={(e) => onComment?.(i, e.target.value)}
+                onKeyDown={(e) => e.key === 'Escape' && e.currentTarget.blur()}
+              />
+            </div>
+          ))}
+        </section>
+      </div>
+    </ScrollArea>
+  )
+}
+
+// While drawing, at the end of the hint's row: a swatch of the colour new strokes take, which opens the
+// picker, with its value. Starts on the accent; a picked colour is kept in Settings for next time.
+function InkPicker({ ink, onInk }) {
+  const probe = useRef(null)
+  const [accent, setAccent] = useState('#2222ff')
+  useEffect(() => {
+    // The accent as the page has it (a token can change it), as hex for the picker
+    const m = probe.current && getComputedStyle(probe.current).color.match(/[\d.]+/g)
+    if (m) setAccent('#' + m.slice(0, 3).map((v) => Math.round(+v).toString(16).padStart(2, '0')).join(''))
+  }, [])
+  return (
+    <div className="sc-ink">
+      <span ref={probe} className="sc-ink-accent" aria-hidden />
+      <span className="sc-ink-value">{ink ?? accent}</span>
+      <ColorPicker
+        value={ink ?? accent}
+        onValueChange={onInk}
+        trigger={<button className="sc-ui-color-swatch sc-ui-hit sc-ui-focus sc-ink-swatch" style={{ '--swatch': ink ?? accent }} aria-label="Sketch colour" title="Sketch colour" />}
+      />
+    </div>
+  )
+}
+
+// One bar: the name on the left, the tools on the right.
 // embed: the panel sits in the page (ScootchEmbed), so dock and close are left out: it is already in the
 // page and always open
-// settings / onSettings: the Settings page, last of the tools (shown only when onSettings is given)
-function PanelBar({ changes, onChanges, drawing, onDrawing, rulers, onRulers, docked, onDocked, onClose, theme, onTheme, settings, onSettings, grab, embed }) {
+function PanelBar({ changes, onChanges, inspecting, onInspect, drawing, onDrawing, rulers, onRulers, docked, onDocked, onClose, theme, onTheme, settings, onSettings, grab, embed }) {
+  // Two groups, a short line between them. On the left, the panels: what the panel shows, one at a time
+  // (the list, inspecting, drawing, settings). On the right, the views: how it's shown (rulers, docked or
+  // floating, light or dark, and close). onChanges: null greys the list's button (nothing in it yet); left out, there's none.
+  // onInspect / onDrawing / onRulers: their buttons show only when given (embedded, only the tools it was given)
   return (
     <div className="sc-bar" data-grab={grab ? '' : undefined} {...grab}>
       <span className="sc-name">
         <Wordmark />
       </span>
       <div className="sc-bar-tools">
-        {/* The list of notes and adjustments. First of the tools, not a tab of its own; how many are open
-            is on View all, at the bottom of the panel */}
-        {onChanges && (
-          <button className="sc-icon" aria-pressed={!!changes} title={changes ? 'Back to inspecting' : 'Notes and changes'} aria-label="Notes and changes" onClick={onChanges}>
+        {/* The list of notes and adjustments; how many are open is on View all, at the bottom of the panel */}
+        {onChanges !== undefined && (
+          <button
+            className="sc-icon"
+            aria-pressed={!!changes}
+            disabled={!onChanges}
+            title={onChanges ? 'Notes and changes' : 'No notes or changes yet'}
+            aria-label="Notes and changes"
+            onClick={onChanges ?? undefined}
+          >
             <List size={16} />
           </button>
         )}
+        {onInspect && (
+          <button className="sc-icon" aria-pressed={!!inspecting} title="Inspect (⇧V)" aria-label="Inspect" onClick={onInspect}>
+            <MousePointer size={16} />
+          </button>
+        )}
         {onDrawing && (
-          <button className="sc-icon" aria-pressed={!!drawing} onClick={onDrawing} title="Draw on the page (⇧D)">
+          <button className="sc-icon" aria-pressed={!!drawing} title="Draw on the page (⇧P)" aria-label="Draw" onClick={onDrawing}>
             <PencilSimple size={16} />
           </button>
         )}
+        {/* Settings: a page of the panel, like the list of notes */}
+        {onSettings && (
+          <button className="sc-icon" aria-pressed={!!settings} title="Settings (⇧,)" aria-label="Settings" onClick={onSettings}>
+            <Gear size={16} />
+          </button>
+        )}
+        <span className="sc-bar-divider" aria-hidden />
         {onRulers && (
           <button className="sc-icon" aria-pressed={!!rulers} title={rulers ? 'Hide rulers (⇧R)' : 'Show rulers (⇧R)'} onClick={onRulers}>
             <RulerIcon />
           </button>
         )}
         {!embed && (
-          <>
-            <button
-              className="sc-icon"
-              aria-pressed={!!docked}
-              title={docked ? 'Float the panel over the page' : 'Dock the panel beside the page'}
-              onClick={onDocked}
-            >
-              <DockIcon />
-            </button>
-          </>
+          <button
+            className="sc-icon"
+            aria-pressed={!!docked}
+            title={docked ? 'Float the panel over the page (⇧D)' : 'Dock the panel beside the page (⇧D)'}
+            onClick={onDocked}
+          >
+            <DockIcon />
+          </button>
         )}
-        {/* The pill hides while the panel is open, so close from here */}
-        {/* Light or dark for the page, just before close */}
         {onTheme && (
           <button className="sc-icon" title={theme === 'dark' ? 'Light mode' : 'Dark mode'} aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'} onClick={onTheme}>
             {theme === 'dark' ? <Sun size={16} /> : <Moon size={16} />}
           </button>
         )}
-        {/* Settings: a page of the panel, like the list of notes */}
-        {onSettings && (
-          <button className="sc-icon" aria-pressed={!!settings} title={settings ? 'Back to inspecting' : 'Settings'} aria-label="Settings" onClick={onSettings}>
-            <Gear size={16} />
-          </button>
-        )}
+        {/* The pill hides while the panel is open, so close from here */}
         {!embed && (
           <button className="sc-icon" title="Close (⌥I)" onClick={onClose}>
             <X size={16} />
@@ -1596,7 +1680,7 @@ const EmptyHint = ({ embed }) =>
     <p className="sc-empty">Click any element beside this panel to inspect, adjust or comment on it.</p>
   ) : (
     <p className="sc-empty">
-      Click any element to inspect, adjust or comment on it, or a ruler guide to comment on it. ⇧D to draw on the page.
+      Click any element to inspect, adjust or comment on it, or a ruler guide to comment on it. ⇧P to draw on the page.
       <br />
       <br />
       Esc or ⌥I to close.
@@ -1672,6 +1756,33 @@ const PillContent = ({ count }) => (
   </>
 )
 
+// Whether the rulers should be away (embedded, rulers on): once every element matching `until` has its top
+// scrolled above the window, or, without `until`, once all of `scope` has scrolled out above it. null: never.
+function useRulersAway(scope, until) {
+  const [away, setAway] = useState(false)
+  useEffect(() => {
+    setAway(false)
+    if (scope === null) return
+    const els = [...document.querySelectorAll(until || scope || 'body')]
+    if (!els.length) return
+    let frame = 0
+    const read = () => {
+      frame = 0
+      setAway(els.every((el) => (until ? el.getBoundingClientRect().top : el.getBoundingClientRect().bottom) < 0))
+    }
+    const on = () => (frame ||= requestAnimationFrame(read))
+    read()
+    window.addEventListener('scroll', on, { passive: true, capture: true })
+    window.addEventListener('resize', on)
+    return () => {
+      cancelAnimationFrame(frame)
+      window.removeEventListener('scroll', on, { capture: true })
+      window.removeEventListener('resize', on)
+    }
+  }, [scope, until])
+  return away
+}
+
 // notesApi: where notes are saved (see the README for the Next and Vite handlers).
 // tokens: which token names count as what, if your system doesn't use the defaults (see tokens.js).
 // embed (ScootchEmbed): the panel renders where it is mounted and is always open, with no pill. It picks
@@ -1679,7 +1790,7 @@ const PillContent = ({ count }) => (
 // the browser, and steps aside while a full Scootch on the same page is open. `theme` is what it starts in.
 // `tools` is which of the bar's tools it has, of 'draw' and 'rulers' (none unless given): the page that
 // shows it decides. The full Scootch always has them all.
-export default function Scootch({ notesApi: notesUrl = '/api/notes', tokens, tabs = [], embed = false, scope, select, theme: startTheme, tools = [] } = {}) {
+export default function Scootch({ notesApi: notesUrl = '/api/notes', tokens, tabs = [], embed = false, scope, select, theme: startTheme, tools = [], rulersUntil } = {}) {
   useStyles() // its own stylesheet: no CSS import in the app
   const pageRead = usePageThemeRead()
   const pageTheme = pageRead ?? 'light'
@@ -1706,11 +1817,26 @@ export default function Scootch({ notesApi: notesUrl = '/api/notes', tokens, tab
   const active = embed || (opened && !hidden)
   const activeRef = useRef(active)
   activeRef.current = active
-  // Embedded, the rulers and their guides are kept apart from the full Scootch's (on the same site in dev)
+  // Embedded, the rulers' guides are kept apart from the full Scootch's (on the same site in dev)
   const canDraw = !embed || tools.includes('draw')
   const canRule = !embed || tools.includes('rulers')
-  const [rulersOn, setRulers] = usePersisted(embed ? 'scootch-embed-rulers' : 'scootch-rulers', false)
+  // The full Scootch remembers the rulers; the embedded panel starts every visit with them off
+  const [savedRulers, saveRulers] = usePersisted('scootch-rulers', false)
+  const [embedRulers, setEmbedRulers] = useState(false)
+  const [rulersOn, setRulers] = embed ? [embedRulers, setEmbedRulers] : [savedRulers, saveRulers]
   const rulers = canRule && rulersOn
+  // Embedded, the rulers slide away once the page has scrolled past what the panel inspects (or past
+  // `rulersUntil`), and come back with it, so they're only there while there's something of it to measure
+  const rulersAway = useRulersAway(embed && rulers ? scope || 'body' : null, rulersUntil)
+  // Only that slide is eased: turning the rulers on or off shows or hides them at once, so the easing starts
+  // a couple of frames after they're on
+  const [rulersEased, setRulersEased] = useState(false)
+  useEffect(() => {
+    setRulersEased(false)
+    if (!embed || !rulers) return
+    let id = requestAnimationFrame(() => (id = requestAnimationFrame(() => setRulersEased(true))))
+    return () => cancelAnimationFrame(id)
+  }, [embed, rulers])
   const [dockedOn, setDocked] = usePersisted('scootch-docked', false)
   const docked = !embed && dockedOn
   // Embedded: only elements inside the scope, and not while the full Scootch has the page
@@ -1814,8 +1940,16 @@ export default function Scootch({ notesApi: notesUrl = '/api/notes', tokens, tab
   const [focusNote, setFocusNote] = useState(null) // a note opened from its marker
   const [guide, setGuide] = useState(null) // a ruler guide picked for a note: { id, dir, at, fx, fy }
   const [changes, setChanges] = useState([]) // { el, prop, from, fromValue, to, original, at }
-  const [drawing, setDrawing] = useState(false) // D: drags draw instead of selecting
+  const [drawing, setDrawing] = useState(false) // ⇧P: drags draw instead of selecting
   const [draft, setDraft] = useState([]) // strokes drawn and not yet saved, in page coordinates
+  const [draftInk, setDraftInk] = useState([]) // each draft stroke's colour (null: the accent)
+  const [draftNotes, setDraftNotes] = useState([]) // each draft stroke's comment
+  // The draft stroke picked out in the list, and the one under the pointer there: each gets a box on the page
+  const [strokeSel, setStrokeSel] = useState(null)
+  const [strokeHover, setStrokeHover] = useState(null)
+  useEffect(() => {
+    if (!drawing) setStrokeSel(null), setStrokeHover(null)
+  }, [drawing])
   // A webhook that takes each note as it's made
   const settingsRef = useRef(settings)
   settingsRef.current = settings
@@ -1827,7 +1961,7 @@ export default function Scootch({ notesApi: notesUrl = '/api/notes', tokens, tab
   const [note, setNote] = useState('')
   const refresh = useForceUpdate()
 
-  // ⌥I toggles (and brings a hidden Scootch back, open); D draws while open
+  // ⌥I toggles (and brings a hidden Scootch back, open); ⇧P draws while open
   const drawingRef = useRef(drawing)
   drawingRef.current = drawing
   const hiddenRef = useRef(hidden)
@@ -1849,10 +1983,34 @@ export default function Scootch({ notesApi: notesUrl = '/api/notes', tokens, tab
         e.preventDefault()
         setRulers((r) => !r)
       }
-      // ⇧D draws (Shift like the rulers' ⇧R)
-      if (canDraw && e.code === 'KeyD' && e.shiftKey && !e.altKey && !e.metaKey && !e.ctrlKey && activeRef.current && !typing) {
+      const shifted = e.shiftKey && !e.altKey && !e.metaKey && !e.ctrlKey && activeRef.current && !typing
+      // ⇧P draws, ⇧V goes back to inspecting, ⇧, opens or closes Settings (Shift like the rulers' ⇧R)
+      if (canDraw && shifted && e.code === 'KeyP') {
         e.preventDefault()
         setDrawing((d) => !d)
+      }
+      if (shifted && e.code === 'KeyV') {
+        e.preventDefault()
+        setDrawing(false)
+        setTab('inspect')
+      }
+      // ⇧D docks the panel beside the page, or floats it again
+      if (!embed && shifted && e.code === 'KeyD') {
+        e.preventDefault()
+        setDocked((v) => !v)
+      }
+      if (!embed && shifted && e.code === 'Comma') {
+        e.preventDefault()
+        // From drawing, Settings leaves it and opens
+        if (drawingRef.current) return setDrawing(false), setTab('settings')
+        setTab((t) => (t === 'settings' ? 'inspect' : 'settings'))
+      }
+      // ⌘Z while drawing takes back the last stroke
+      if (drawingRef.current && (e.metaKey || e.ctrlKey) && !e.shiftKey && e.code === 'KeyZ' && !typing) {
+        e.preventDefault()
+        setDraft((d) => d.slice(0, -1))
+        setDraftInk((c) => c.slice(0, -1))
+        setDraftNotes((c) => c.slice(0, -1))
       }
       // Esc leaves drawing, then closes Scootch, unless it's leaving a text box or the token list (they handle it first)
       // …or a library menu (a token menu) that was open when the key went down: Esc closes just the menu
@@ -1874,7 +2032,7 @@ export default function Scootch({ notesApi: notesUrl = '/api/notes', tokens, tab
       window.removeEventListener('keydown', before, true)
       window.removeEventListener('keydown', onKey)
     }
-  }, [setRulers, setHidden, embed, canDraw, canRule])
+  }, [setRulers, setHidden, setTab, setDocked, embed, canDraw, canRule])
 
   useEffect(() => {
     if (!active) setDrawing(false)
@@ -1914,13 +2072,33 @@ export default function Scootch({ notesApi: notesUrl = '/api/notes', tokens, tab
     return () => clearInterval(t)
   }, [askMcp])
 
+  const clearDraft = () => {
+    setDraft([])
+    setDraftInk([])
+    setDraftNotes([])
+  }
   // A sketch becomes a note on the element under it, with its strokes as fractions of that element's box
   const saveSketch = (text) => {
     const el = anchorFor(draft, embed ? scope || 'body' : null)
     const { strokes, fx, fy } = toRelative(draft, el)
-    notesApi.add(el, fx, fy, text, 'sketch', { strokes })
-    setDraft([])
+    const colors = draft.map((_, i) => draftInk[i] ?? null)
+    // Each stroke's comment, and together the sketch's: one stroke's as it is, several numbered by stroke
+    const said = draft.map((_, i) => (draftNotes[i] ?? '').trim())
+    const comment = text || (draft.length === 1 ? said[0] : said.map((c, i) => c && `Stroke ${i + 1}: ${c}`).filter(Boolean).join('\n'))
+    notesApi.add(el, fx, fy, comment, 'sketch', {
+      strokes,
+      ...(colors.some(Boolean) && { colors }),
+      ...(said.some(Boolean) && { strokeComments: said }),
+    })
+    clearDraft()
   }
+  // Stopping drawing (⇧P, ⇧V, Esc, the pen, closing Scootch) puts the sketch straight into the list, with no
+  // comment: it can have one later, on its element, like any note. Nothing waits in the panel.
+  const saveSketchRef = useRef(saveSketch)
+  saveSketchRef.current = draft.length ? saveSketch : null
+  useEffect(() => {
+    if (!drawing) saveSketchRef.current?.('')
+  }, [drawing])
 
   // Notes on a ruler guide hang on the body, at the point on the guide where it was clicked, with the
   // guide itself ({ id, dir, at }) kept in the note. A guide reads as its position, e.g. "Guide Y 240".
@@ -1967,6 +2145,8 @@ export default function Scootch({ notesApi: notesUrl = '/api/notes', tokens, tab
     }
     const onClick = (e) => {
       if (passing || isScootchNode(e.target) || !pickableRef.current(e.target)) return
+      // While drawing a press makes a stroke, so the click that ends it isn't a pick
+      if (drawingRef.current) return e.preventDefault()
       if (!embed && e.altKey) {
         // ⌥-click on a link would download it: follow it as a plain click instead
         const link = e.target.closest?.('a[href]')
@@ -2300,14 +2480,14 @@ export default function Scootch({ notesApi: notesUrl = '/api/notes', tokens, tab
           don't cover any of it */}
       {active && (rulers || isDocked) && (
         <style data-scootch>
-          {`html { margin: ${rulers ? RULER_SIZE : 0}px ${isDocked ? dockWidth : 0}px 0 ${rulers ? RULER_SIZE : 0}px !important; }`}
+          {`html { margin: ${rulers && !rulersAway ? RULER_SIZE : 0}px ${isDocked ? dockWidth : 0}px 0 ${rulers && !rulersAway ? RULER_SIZE : 0}px !important;${rulersEased ? ' transition: margin var(--dur-slow, 400ms) var(--ease-out-quart, cubic-bezier(0.25, 1, 0.5, 1));' : ''} }${embed ? ' @media (prefers-reduced-motion: reduce) { html { transition: none !important; } }' : ''}`}
         </style>
       )}
-      {active && rulers && <Rulers selected={selected} right={isDocked ? dockWidth : 0} storeKey={embed ? 'scootch-embed-guides' : undefined} pickedId={guide?.id} onPick={pickGuide} onMove={moveGuide} />}
+      {active && rulers && <Rulers selected={selected} right={isDocked ? dockWidth : 0} storeKey={embed ? 'scootch-embed-guides' : undefined} pickedId={guide?.id} onPick={pickGuide} onMove={moveGuide} away={rulersAway} eased={rulersEased} />}
       {active && <HoverBoxes selected={selected} pickable={pickable} />}
       {active && selected && <Boxes el={selected} kind="selected" record={record} />}
       {/* Only while inspecting; closed, the count on the pill says what's open */}
-      {active && canDraw && <Sketches notes={notes} draft={draft} drawing={drawing} onDraft={setDraft} canStart={embed ? (el) => pickableRef.current(el) : undefined} />}
+      {active && canDraw && <Sketches notes={notes} draft={draft} drawing={drawing} onDraft={setDraft} canStart={embed ? (el) => pickableRef.current(el) : undefined} ink={settings.ink} draftInk={draftInk} onDraftInk={setDraftInk} hoverStroke={strokeHover} selectedStroke={strokeSel} />}
       {active && <Markers items={items} activeId={focusNote} onOpen={openItem} />}
 
       {isDocked && <DockHandle width={dockWidth} setWidth={setDockWidth} />}
@@ -2332,20 +2512,57 @@ export default function Scootch({ notesApi: notesUrl = '/api/notes', tokens, tab
             onDocked={() => setDocked((v) => !v)}
             onClose={() => setActive(false)}
             changes={listOpen}
-            onChanges={openCount > 0 ? () => setTab(listOpen ? 'inspect' : 'changes') : undefined}
+            onChanges={
+              openCount > 0
+                ? () => {
+                    // From drawing, the list leaves it (the sketch is saved) and opens, whatever was open before
+                    if (drawing) return setDrawing(false), setTab('changes')
+                    setTab(listOpen ? 'inspect' : 'changes')
+                  }
+                : null
+            }
+            inspecting={!drawing && !listOpen && !settingsOpen}
+            onInspect={() => {
+              setDrawing(false)
+              setTab('inspect')
+            }}
             theme={theme}
             onTheme={flipTheme}
-            settings={settingsOpen}
-            onSettings={embed ? undefined : () => setTab(settingsOpen ? 'inspect' : 'settings')}
+            settings={!drawing && settingsOpen}
+            onSettings={
+              embed
+                ? undefined
+                : () => {
+                    // From drawing, Settings leaves it (the sketch is saved) and opens
+                    if (drawing) return setDrawing(false), setTab('settings')
+                    setTab(settingsOpen ? 'inspect' : 'settings')
+                  }
+            }
             embed={embed}
             grab={isDocked || embed ? undefined : { onPointerDown: grabPanel, onPointerMove: movePanel, onPointerUp: dropPanel, onPointerCancel: dropPanel }}
           />
-          {!listOpen && !settingsOpen && <PanelTabs tabs={tabs} tabId={tabId} onTab={setTab} />}
-          {drawing && <p className="sc-note sc-bar-note">Drag to sketch. ⇧D or Esc to stop</p>}
-          {draft.length > 0 && (
-            <SketchBox count={draft.length} onSave={saveSketch} onUndo={() => setDraft((d) => d.slice(0, -1))} onClear={() => setDraft([])} />
+          {/* Drawing: just the drawing. Nothing can be picked meanwhile, so inspecting, the tabs and the
+              list stay out of the way until it stops */}
+          {!drawing && !listOpen && !settingsOpen && <PanelTabs tabs={tabs} tabId={tabId} onTab={setTab} />}
+          {drawing && <DrawBar ink={settings.ink} onInk={(v) => setSetting('ink', v)} />}
+          {drawing && draft.length > 0 && (
+            <StrokeList
+              inks={draft.map((_, i) => draftInk[i] ?? null)}
+              comments={draft.map((_, i) => draftNotes[i] ?? '')}
+              onComment={(i, text) => setDraftNotes((c) => Object.assign([...c], { [i]: text }))}
+              selected={strokeSel}
+              onSelect={setStrokeSel}
+              onHover={setStrokeHover}
+              onRemove={(i) => {
+                setStrokeSel(null)
+                setStrokeHover(null)
+                setDraft((d) => d.filter((_, j) => j !== i))
+                setDraftInk((c) => c.filter((_, j) => j !== i))
+                setDraftNotes((c) => c.filter((_, j) => j !== i))
+              }}
+            />
           )}
-          {settingsOpen ? (
+          {drawing ? null : settingsOpen ? (
             <ScrollArea className="sc-scroll-area">
               <SettingsPage settings={settings} set={setSetting} mcp={mcp} />
             </ScrollArea>
@@ -2430,7 +2647,7 @@ export default function Scootch({ notesApi: notesUrl = '/api/notes', tokens, tab
             </>
           )}
 
-          {!settingsOpen && (items.length > 0 || note || notesApi.error) && (
+          {!drawing && !settingsOpen && (items.length > 0 || note || notesApi.error) && (
             <PanelFoot
               onCopy={items.length > 0 ? copy : null}
               onSend={webhookList && openNotes.length > 0 ? send : null}
@@ -2448,4 +2665,4 @@ export default function Scootch({ notesApi: notesUrl = '/api/notes', tokens, tab
 
 // The panel's pieces, exported so the panel and the pill can be laid out on a page (the design system's
 // own site shows them that way). They aren't part of the package: index.jsx doesn't export them.
-export { applyChange, ChangesList, ElementHead, ElementSections, EmptyHint, PanelBar, PanelFoot, PanelScroll, PanelTabs, PillContent, SketchBox, useForceUpdate, usePageTheme }
+export { applyChange, ChangesList, DrawBar, StrokeList, ElementHead, ElementSections, EmptyHint, PanelBar, PanelFoot, PanelScroll, PanelTabs, PillContent, useForceUpdate, usePageTheme }

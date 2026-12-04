@@ -60,8 +60,9 @@ function useThemeKey() {
 
 // Sticky elements stick to the window's top edge, under the top ruler. Move each one down by the
 // ruler's height while the rulers show, and put them back after. Pages that load later are caught too.
-function useStickyClearance() {
+function useStickyClearance(on) {
   useEffect(() => {
+    if (!on) return
     const moved = new Map() // element → its own inline top, to restore
     const scan = () => {
       for (const el of document.body.querySelectorAll('*')) {
@@ -90,7 +91,7 @@ function useStickyClearance() {
         else el.style.removeProperty('top')
       }
     }
-  }, [])
+  }, [on])
 }
 
 // One ruler, drawn on a canvas. axis 'x' is the top ruler, 'y' the left one.
@@ -181,9 +182,12 @@ function Ruler({ axis, length, offset, band, accentRef, themeKey, onPointerDown 
 // pickedId: the guide picked for a note. onPick(guide, x, y): a guide was clicked, at that point on screen.
 // onMove(guide): a guide was dragged somewhere else, so its notes can follow.
 // storeKey: where the guides are remembered (the embedded panel keeps its own)
-export default function Rulers({ selected, right = 0, pickedId = null, onPick, onMove, storeKey = KEY }) {
+// away: the rulers slide out of the window, top and left, and the guides fade; they come back when it's
+// false again (embedded: while what the panel inspects is scrolled out of view). eased: the slide is
+// animated (not while the rulers are being turned on, so they appear at once)
+export default function Rulers({ selected, right = 0, pickedId = null, onPick, onMove, storeKey = KEY, away = false, eased = false }) {
   const vp = useViewport()
-  useStickyClearance()
+  useStickyClearance(!away)
   const themeKey = useThemeKey()
   const accentRef = useRef(null)
   const [guides, setGuides] = useState([])
@@ -263,7 +267,7 @@ export default function Rulers({ selected, right = 0, pickedId = null, onPick, o
   }
 
   return (
-    <div data-scootch className="sc-rulers">
+    <div data-scootch className="sc-rulers" data-away={away || undefined} data-eased={eased || undefined} inert={away || undefined}>
       <span ref={accentRef} className="sc-ruler-accent" aria-hidden />
 
       {guides.map((g) => {

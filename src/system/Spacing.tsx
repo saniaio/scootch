@@ -7,7 +7,9 @@
 //                  Type, nudge with the arrow keys (Shift ×10), or pick a token: the token button (on hover)
 //                  opens every space token with its px; the one in use is purple. Compact in a diagram, or wide in a field
 //   BoxModel     – margin → padding → content, a value on each side. White with a border at rest; the box
-//                  you're on (margin or padding) eases into its colour, cream or green
+//                  you're on (margin or padding) eases into its colour, cream or green. Tab goes margin top,
+//                  right, bottom, left, then padding the same way (Shift+Tab back), skipping the token buttons,
+//                  and leaves the box at either end. Each value saves as you leave it
 //   GapFields    – column and row gap, each a token field (TokenField) with its icon. Just one is a row, label left and field right
 //   SpacingScrub – margin and padding as bands around and inside what it wraps, each with its number; drag a band
 //                  to change it, snapped to the space scale. Alt moves the opposite side too, Shift all four;
@@ -15,7 +17,7 @@
 // Without a design system (scale={null}): no token button or token colours, every value is plain, and a drag
 // scrubs through every px instead of snapping to the scale.
 // The scale is ours (--space-*) unless another is passed: a list of tokens by name, for another system's own.
-import { useState, type CSSProperties, type PointerEvent, type ReactNode } from 'react'
+import { useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
 import DropdownMenu from './DropdownMenu'
 import TokenField from './TokenField'
 import { GapHorizontal, GapVertical, SquareDot } from './icons'
@@ -139,6 +141,27 @@ type BoxModelProps = {
   scale?: SpaceScale
 }
 
+const TABBABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+
+// Tab inside a box model: the next (or previous) value, or out of the box at either end, past its token buttons
+function tabTo(e: KeyboardEvent<HTMLDivElement>) {
+  if (e.key !== 'Tab' || e.altKey || e.metaKey || e.ctrlKey) return
+  const box = e.currentTarget
+  const fields = [...box.querySelectorAll<HTMLElement>('.sc-ui-space-value-input')]
+  const i = fields.indexOf(e.target as HTMLElement)
+  if (i < 0) return
+  let next: HTMLElement | undefined = fields[i + (e.shiftKey ? -1 : 1)]
+  if (!next) {
+    const doc = box.ownerDocument
+    const all = [...doc.querySelectorAll<HTMLElement>(TABBABLE)].filter((el) => !box.contains(el) && el.getClientRects().length)
+    const after = (el: HTMLElement) => box.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING
+    next = e.shiftKey ? all.filter((el) => !after(el)).at(-1) : all.find(after)
+    if (!next) return
+  }
+  e.preventDefault()
+  next.focus()
+}
+
 export function BoxModel({ margin, padding, content, onMarginChange, onPaddingChange, scale = SPACE_SCALE }: BoxModelProps) {
   const values = (box: 'margin' | 'padding', st: SpaceSides, on: SideChange, min: number | null) =>
     SIDES.map((side) => (
@@ -147,7 +170,7 @@ export function BoxModel({ margin, padding, content, onMarginChange, onPaddingCh
       </span>
     ))
   return (
-    <div className="sc-ui-box sc-ui-box-margin">
+    <div className="sc-ui-box sc-ui-box-margin" onKeyDown={tabTo}>
       <span className="sc-ui-box-label">Margin</span>
       {values('margin', margin, onMarginChange, null)}
       <div className="sc-ui-box sc-ui-box-padding">
