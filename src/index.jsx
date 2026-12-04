@@ -39,6 +39,10 @@ export { useControls } from './controls'
  * @property {string} [rulersUntil]  CSS selector (`ScootchEmbed` only): the rulers slide out, top and
  *   left, once this element's top has scrolled above the window, and back in when it returns. By default
  *   they go once all of `scope` has scrolled out of view.
+ * @property {'bar' | 'panel'} [layout]  The bottom bar or the side panel, fixed in code. Wins over
+ *   Settings › Layout (`Scootch` only).
+ * @property {boolean} [startOpen]  With the side panel, open it on load instead of starting at the pill
+ *   (`Scootch` only).
  */
 
 // The panel as part of a page, for showing Scootch off (a marketing site, a docs page). It renders where

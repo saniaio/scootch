@@ -10,18 +10,21 @@ A dev-only inspector for any React app. Its bar sits at the bottom of the page: 
 
 Each value shows as a token (written with a token), a match (a raw value that equals a token) or rogue (no token). Edit values live: drag or type a number, or pick a token. On the page, drag a margin, padding or gap band to change it: it snaps to your spacing tokens, and holding ⌘ (Ctrl on Windows) scrubs any value. Colour lists switch between a list and a grid of swatches. Each section can reset its own changes.
 
-The bar has two groups. On the left, the panels, one at a time:
+The bar has three groups, with a short line between each. On the left, the panels, one at a time:
 
 - **List:** every note and adjustment (below). Greyed out until there's one.
 - **Inspect (⇧V):** click any element to see and adjust its values. The panel is here whenever it isn't on another one.
-- **Draw (⇧P):** sketch over the page. Each stroke is listed, to comment on, pick out on the page or take back, and **Clear** takes them all. Stopping saves the sketch as a note pinned to the element under it, with its strokes, and it shows there again next time. Drawing again straight after picks the same sketch back up.
-- **Settings (⇧,):** the gear (below).
+- **Draw (⇧P):** sketch over the page. Each stroke is listed, to comment on, pick out on the page or take back (⌘Z takes back the last), and **Clear** takes them all. Stopping saves the sketch as a note pinned to the element under it, with its strokes, and it shows there again next time. Drawing again straight after picks the same sketch back up.
 
-On the right, after a short line, the views: how the panel and page are shown. (Light or dark is in Settings, or ⇧T.)
+In the middle, the views: how the panel and page are shown. (Light or dark is in Settings, or ⇧T.)
 
 - **Rulers (⇧R):** rulers on the top and left edges, like Figma. They push the page in rather than cover it (sticky elements move down to clear the top ruler). Drag a guide out of a ruler, drag it to move it (it snaps to the selected element's edges and centre), or drag it back onto the ruler to remove it. Double-click the corner to clear them all.
-- **Dock (⇧D):** the panel sits beside the page at full height, like the browser's inspect panel, so nothing is hidden under it. Drag its left edge to resize it. Docked, the page lays out as it would in a window as narrow as the page: the width conditions in its stylesheets' `@media` rules move up by the dock's width, and go back when you undock or close Scootch. `vw` and `vh` units, and `matchMedia()` in your own scripts, still see the whole window. Floating, drag the panel by its bar: its home on the right edge shows while you drag, and it snaps back there when dropped near it.
-- **Close.**
+- **Dock (⇧D):** the panel sits beside the page at full height, like the browser's inspect panel, so nothing is hidden under it. Drag its left edge to resize it. Docked, the page lays out as it would in a window as narrow as the page: the width conditions in its stylesheets' `@media` rules move up by the dock's width, and go back when you undock or close Scootch. `vw` and `vh` units, and `matchMedia()` in your own scripts, still see the whole window. Floating, drag the panel by its top: its home on the right edge shows while you drag, and it snaps back there when dropped near it. The bottom bar can be dragged too, and goes home to the bottom centre the same way.
+
+At the end, settings and close:
+
+- **Settings (⇧,):** the gear (below).
+- **Close (Esc):** the side panel closes to its pill. The bottom bar has no close: it is already Scootch at its smallest. Either way, one Esc stops drawing, closes the list or Settings and lets go of what's picked, and ⌥I hides Scootch completely or brings it back.
 
 Leave notes pinned to elements from the comment box under the values. Adjustments save themselves as notes too, one per element, kept up to date as you tweak. Notes and adjusted elements get numbered markers on the page and one numbered list: open it with **View all** at the bottom of the panel, or the list icon in the bar. Click an item to go to it. **Copy** copies them all as text; **Reset**, in the list, undoes every adjustment and marks every note resolved.
 
@@ -216,8 +219,10 @@ Settings › Send to › Webhook posts notes as JSON to a URL of yours, `{ sourc
 - `notesApi`: where notes are saved (default `/api/notes`)
 - `tokens`: the prefixes above
 - `tabs`: your own tabs beside Inspect, as `[{ id, label, render }]`
+- `layout`: `'bar'` (the bottom bar) or `'panel'` (the side panel), to fix the layout in code. It wins over Settings › Layout
+- `startOpen`: with the side panel, open it on the first load instead of starting at the pill
 
-The panel follows your page: on a dark page it opens dark. Its light / dark button changes the panel only, never your page, and sets Settings › Theme (above).
+The panel follows your page: on a dark page it opens dark. Settings › Theme, or ⇧T, keeps it light or dark instead. That changes the panel only, never your page.
 
 Besides the default export, the package exports `Scootch` (without the production check), `ScootchEmbed` (below), `useControls` (above) and `configure` (set the token prefixes without the prop).
 

@@ -1553,7 +1553,7 @@ function InkPicker({ ink, onInk }) {
   )
 }
 
-// One bar: the name on the left, the tools on the right.
+// One bar: the name on the left (not in the bottom bar layout, bare), the tools on the right.
 // embed: the panel sits in the page (ScootchEmbed), so dock and close are left out: it is already in the
 // page and always open
 function PanelBar({ changes, onChanges, inspecting, onInspect, drawing, onDrawing, rulers, onRulers, docked, onDocked, dockOff, onClose, theme, onTheme, settings, onSettings, grab, embed, bare }) {
@@ -1894,7 +1894,8 @@ function useRulersAway(scope, until) {
 // elements inside `scope` only (a CSS selector; the rest of the page behaves as usual), keeps its notes in
 // the browser, and steps aside while a full Scootch on the same page is open. `theme` is what it starts in.
 // `tools` is which of the bar's tools it has, of 'draw' and 'rulers' (none unless given): the page that
-// shows it decides. The full Scootch always has them all.
+// shows it decides. The full Scootch always has them all. layout: 'bar' or 'panel', which wins over
+// Settings › Layout. startOpen: the side panel starts open rather than at its pill.
 export default function Scootch({ notesApi: notesUrl = '/api/notes', tokens, tabs = [], embed = false, scope, select, theme: startTheme, tools = [], rulersUntil, layout, startOpen = false } = {}) {
   useStyles() // its own stylesheet: no CSS import in the app
   const pageRead = usePageThemeRead()
@@ -2592,7 +2593,8 @@ export default function Scootch({ notesApi: notesUrl = '/api/notes', tokens, tab
   }, [shiftDock])
   const barMove = useMovableBar(shiftDock)
 
-  // The bar: the panels (list, inspect, draw, settings), then the views (rulers, dock, theme, close)
+  // The bar: the panels (list, inspect, draw), the views (rulers, dock; light or dark embedded), then
+  // settings and close (no close in the bottom bar layout: the bar is Scootch at its smallest)
   const panelBar = (
       <PanelBar
         drawing={drawing}
@@ -2602,8 +2604,8 @@ export default function Scootch({ notesApi: notesUrl = '/api/notes', tokens, tab
         docked={docked}
         onDocked={() => setDocked((v) => !v)}
         onClose={bar ? undefined : () => setActive(false)}
-    bare={bar}
-    dockOff={bar && !panelShows}
+        bare={bar}
+        dockOff={bar && !panelShows}
         changes={listOpen}
         onChanges={
           openCount > 0
