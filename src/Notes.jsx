@@ -236,7 +236,7 @@ export function toRelative(strokes, el) {
 // canStart(el): whether a stroke may start over that element of the page (embedded: only over the scope)
 // ink: the colour new strokes take (null: the accent); draftInk / onDraftInk: each draft stroke's colour.
 // Strokes draw as a pen (pen.js): every point keeps when it was drawn and, from a pen, how hard.
-// hoverStroke / selectedStroke: draft strokes picked out in the list, boxed on the page as inspect boxes an element
+// hoverStroke / selectedStroke: strokes picked out in the draw panel, by key, boxed on the page as inspect boxes an element
 const anywhere = () => true
 export function Sketches({ notes, draft, drawing, onDraft, canStart = anywhere, ink = null, draftInk = [], onDraftInk, hoverStroke = null, selectedStroke = null }) {
   useFrame(true) // follow scrolling and layout, like the markers
@@ -334,9 +334,10 @@ export function Sketches({ notes, draft, drawing, onDraft, canStart = anywhere, 
     })
   const live = draft.map((s, i) => ({ key: `draft-${i}`, ink: draftInk[i], pts: s.map(([x, y, ...rest]) => [x - scrollX, y - scrollY, ...rest]) }))
 
-  // Around a draft stroke: its points, out by half the pen's width and a little room
-  const box = (i) => {
-    const pts = live[i]?.pts
+  // Around a stroke (by key: `${note id}-${i}` saved, `draft-${i}` being drawn): its points, out by half
+  // the pen's width and a little room
+  const box = (key) => {
+    const pts = [...saved, ...live].find((s) => s.key === key)?.pts
     if (!pts?.length) return null
     const xs = pts.map((p) => p[0])
     const ys = pts.map((p) => p[1])

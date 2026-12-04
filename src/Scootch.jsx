@@ -1491,42 +1491,105 @@ function DrawBar({ ink, onInk }) {
   )
 }
 
-// While drawing, under the hint: every stroke so far, each with its colour, to take one back, and a comment
-// under it. They're saved together as one sketch when drawing stops. inks: each stroke's colour (null: the
-// accent); comments: each stroke's comment
-function StrokeList({ inks, comments = [], onComment, onRemove, selected = null, onSelect, onHover }) {
-  return (
-    <ScrollArea className="sc-strokes" maxHeight="var(--size-240)">
-      <div className="sc-scroll">
-        <section className="sc-section">
-          <h3 className="sc-heading">Strokes</h3>
-          {inks.map((ink, i) => (
-            <div key={i} className="sc-stroke-item" data-selected={selected === i || undefined} onPointerEnter={() => onHover?.(i)} onPointerLeave={() => onHover?.(null)}>
-              <div className="sc-set-row">
-                {/* Picks the stroke out on the page, as inspect does an element; again lets it go */}
-                <button className="sc-stroke-name sc-ui-focus" aria-pressed={selected === i} onClick={() => onSelect?.(selected === i ? null : i)}>
-                  <span className="sc-ui-color-swatch" style={{ '--swatch': ink ?? 'var(--accent)' }} aria-hidden />
-                  Stroke {i + 1}
-                </button>
-                <button className="sc-icon sc-ui-hit" onClick={() => onRemove(i)} aria-label={`Remove stroke ${i + 1}`} title="Remove stroke">
-                  <X size={16} />
-                </button>
-              </div>
-              <Textarea
-                aria-label={`Comment on stroke ${i + 1}`}
-                placeholder="Comment"
-                minRows={1}
-                maxRows={4}
-                value={comments[i] ?? ''}
-                onFocus={() => onSelect?.(i)}
-                onChange={(e) => onComment?.(i, e.target.value)}
-                onKeyDown={(e) => e.key === 'Escape' && e.currentTarget.blur()}
-              />
-            </div>
-          ))}
-        </section>
+// While drawing, the draw panel: every drawing on the page, each a group that folds ("Drawing 1",
+// "Drawing 2"...), with its strokes (each with its colour, to pick out on the page or take back) and its
+// one comment, in the same box as inspect's. Under them, the drawing being made, open, with its own
+// comment: Enter saves it as the next drawing, as stopping drawing does. A stroke is named by a key:
+// `${note id}-${i}` for a saved drawing's, `draft-${i}` for the one being made.
+function StrokeRows({ inks, prefix, selected, onSelect, onHover, onRemove }) {
+  return inks.map((ink, i) => {
+    const key = `${prefix}-${i}`
+    return (
+      <div key={key} className="sc-stroke-item" data-selected={selected === key || undefined} onPointerEnter={() => onHover?.(key)} onPointerLeave={() => onHover?.(null)}>
+        <div className="sc-set-row">
+          {/* Picks the stroke out on the page, as inspect does an element; again lets it go */}
+          <button className="sc-stroke-name sc-ui-focus" aria-pressed={selected === key} onClick={() => onSelect?.(selected === key ? null : key)}>
+            <span className="sc-ui-color-swatch" style={{ '--swatch': ink ?? 'var(--accent)' }} aria-hidden />
+            Stroke {i + 1}
+          </button>
+          <button className="sc-icon sc-ui-hit" onClick={() => onRemove(i)} aria-label={`Remove stroke ${i + 1}`} title="Remove stroke">
+            <X size={16} />
+          </button>
+        </div>
       </div>
-    </ScrollArea>
+    )
+  })
+}
+
+// A drawing's comment: inspect's box. Enter saves it (Shift+Enter is a new line), Esc leaves it
+function DrawComment({ value, onChange, onSave, label }) {
+  return (
+    <div className="sc-comment">
+      <div className="sc-ui-comment">
+        <Textarea
+          aria-label={label}
+          placeholder="Add a note. Enter to save"
+          minRows={2}
+          maxRows={6}
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && !e.shiftKey) {
+              e.preventDefault()
+              onSave?.()
+              e.currentTarget.blur()
+            }
+            if (e.key === 'Escape') e.currentTarget.blur()
+          }}
+        />
+      </div>
+    </div>
+  )
+}
+
+// A saved drawing's comment: edited here, saved on Enter (or when the box is left)
+function SavedComment({ drawing, label, onComment }) {
+  const [text, setText] = useState(drawing.comment ?? '')
+  const save = () => text.trim() !== (drawing.comment ?? '') && onComment(drawing.id, text.trim())
+  return (
+    <div onBlur={save}>
+      <DrawComment value={text} onChange={setText} onSave={save} label={label} />
+    </div>
+  )
+}
+
+// A drawing's group: its name folds it (the chevron as on inspect's sections)
+function DrawingGroup({ title, open, onToggle, children }) {
+  return (
+    <section className="sc-section sc-drawing" data-collapsed={open ? undefined : ''}>
+      <h4 className="sc-heading" onClick={onToggle}>
+        <button className="sc-fold" aria-expanded={open} title={open ? `Hide ${title}` : `Show ${title}`} onClick={(e) => (e.stopPropagation(), onToggle?.())}>
+          {title}
+        </button>
+        <span className="sc-fold-icon" aria-hidden>
+          <CaretDown size={14} />
+        </span>
+      </h4>
+      {children}
+    </section>
+  )
+}
+
+function DrawPanel({ drawings, openId, onOpen, draftInks, draftNote, onDraftNote, onSaveDraft, onRemoveDraftStroke, onRemoveStroke, onComment, selected, onSelect, onHover }) {
+  const rows = { selected, onSelect, onHover }
+  // Nothing drawn on this page yet: nothing under the hint, so it keeps its room at the panel's foot
+  if (!drawings.length && !draftInks.length) return null
+  return (
+    <PanelScroll>
+      {drawings.map((d) => (
+        <DrawingGroup key={d.id} title={`Drawing ${d.n}`} open={openId === d.id} onToggle={() => onOpen(openId === d.id ? null : d.id)}>
+          <StrokeRows {...rows} inks={d.strokes.map((_, i) => d.colors?.[i] ?? null)} prefix={d.id} onRemove={(i) => onRemoveStroke(d, i)} />
+          <SavedComment key={`${d.id}-${d.comment}`} drawing={d} label={`Comment on drawing ${d.n}`} onComment={onComment} />
+        </DrawingGroup>
+      ))}
+      {draftInks.length > 0 && (
+        <section className="sc-section sc-drawing">
+          <h4 className="sc-heading">Drawing {drawings.length + 1}</h4>
+          <StrokeRows {...rows} inks={draftInks} prefix="draft" onRemove={onRemoveDraftStroke} />
+          <DrawComment value={draftNote} onChange={onDraftNote} onSave={onSaveDraft} label={`Comment on drawing ${drawings.length + 1}`} />
+        </section>
+      )}
+    </PanelScroll>
   )
 }
 
@@ -1566,7 +1629,7 @@ function PanelBar({ changes, onChanges, inspecting, onInspect, drawing, onDrawin
   )
   // Three groups, a short line between each. On the left, the panels: what the panel shows, one at a time
   // (the list, inspecting, drawing). In the middle, the views: how it's shown (rulers, docked or floating,
-  // light or dark when embedded: the full Scootch has it in Settings). At the end, settings and close. onChanges: null greys the list's button (nothing in it yet); left out, there's none.
+  // light or dark when embedded or in the bottom bar layout: the side panel has it in Settings). At the end, settings and close. onChanges: null greys the list's button (nothing in it yet); left out, there's none.
   // onInspect / onDrawing / onRulers: their buttons show only when given (embedded, only the tools it was given)
   return (
     <div className="sc-bar" data-grab={grab ? '' : undefined} {...grab}>
@@ -1912,6 +1975,11 @@ export default function Scootch({ notesApi: notesUrl = '/api/notes', tokens, tab
   // hides it). 'panel': the side panel, its bar on top, and the pill when it's closed
   const bar = !embed && (layout ?? settings.layout) === 'bar'
   const [embedTheme, setEmbedTheme] = usePersisted('scootch-embed-theme', 'page')
+  // The sketch colour. The embedded panel has no Settings to keep it in (its settings are always the
+  // defaults), so it keeps its own, in this browser, as it does its theme
+  const [embedInk, setEmbedInk] = usePersisted('scootch-embed-ink', null)
+  const ink = embed ? (typeof embedInk === 'string' ? embedInk : null) : settings.ink
+  const setInk = embed ? setEmbedInk : (v) => setSetting('ink', v)
   const [theme, flipTheme] = useThemeChoice(embed ? embedTheme : settings.theme, embed ? setEmbedTheme : (v) => setSetting('theme', v), startTheme ?? pageRead)
   const flipThemeRef = useRef(flipTheme)
   flipThemeRef.current = flipTheme
@@ -2053,8 +2121,10 @@ export default function Scootch({ notesApi: notesUrl = '/api/notes', tokens, tab
   const [drawing, setDrawing] = useState(false) // ⇧P: drags draw instead of selecting
   const [draft, setDraft] = useState([]) // strokes drawn and not yet saved, in page coordinates
   const [draftInk, setDraftInk] = useState([]) // each draft stroke's colour (null: the accent)
-  const [draftNotes, setDraftNotes] = useState([]) // each draft stroke's comment
-  // The draft stroke picked out in the list, and the one under the pointer there: each gets a box on the page
+  const [draftNote, setDraftNote] = useState('') // the drawing's one comment, for all its strokes
+  const [openDrawing, setOpenDrawing] = useState(null) // the saved drawing whose group is open in the draw panel
+  // The stroke picked out in the draw panel, and the one under the pointer there, by key (see StrokeRows):
+  // each gets a box on the page
   const [strokeSel, setStrokeSel] = useState(null)
   const [strokeHover, setStrokeHover] = useState(null)
   useEffect(() => {
@@ -2200,49 +2270,33 @@ export default function Scootch({ notesApi: notesUrl = '/api/notes', tokens, tab
   const clearDraft = () => {
     setDraft([])
     setDraftInk([])
-    setDraftNotes([])
+    setDraftNote('')
   }
   // A sketch becomes a note on the element under it, with its strokes as fractions of that element's box
   const saveSketch = (text) => {
     const el = anchorFor(draft, embed ? scope || 'body' : null)
     const { strokes, fx, fy } = toRelative(draft, el)
     const colors = draft.map((_, i) => draftInk[i] ?? null)
-    // Each stroke's comment, and together the sketch's: one stroke's as it is, several numbered by stroke
-    const said = draft.map((_, i) => (draftNotes[i] ?? '').trim())
-    const comment = text || (draft.length === 1 ? said[0] : said.map((c, i) => c && `Stroke ${i + 1}: ${c}`).filter(Boolean).join('\n'))
+    // One comment for the whole drawing, every stroke in it
+    const comment = text || draftNote.trim()
     const id = newId('n-')
-    lastSketch.current = { id, comment }
     notesApi.add(el, fx, fy, comment, 'sketch', {
       id,
       strokes,
       ...(colors.some(Boolean) && { colors }),
-      ...(said.some(Boolean) && { strokeComments: said }),
     })
     clearDraft()
+    setStrokeSel(null)
+    setStrokeHover(null)
+    return id
   }
-  // Stopping drawing (⇧P, ⇧V, Esc, the pen, closing Scootch) puts the sketch straight into the list, with no
-  // comment: it can have one later, on its element, like any note. Nothing waits in the panel.
-  // Drawing again picks that sketch back up: its strokes are listed and can be taken back, and it's saved
-  // again when drawing stops. Only while it's as it was left (still open, its comment not changed since).
-  const lastSketch = useRef(null) // { id, comment } of the sketch saved last
+  // Stopping drawing (⇧P, ⇧V, Esc, the pen, closing Scootch) saves the drawing being made, as Enter in its
+  // comment does. Every drawing stays in the draw panel, as its own group, to change or comment on later
   const saveSketchRef = useRef(saveSketch)
   saveSketchRef.current = draft.length ? saveSketch : null
   useEffect(() => {
-    if (!drawing) return saveSketchRef.current?.('')
-    const last = lastSketch.current
-    const n = last && notesRef.current.find((x) => x.id === last.id)
-    lastSketch.current = null
-    if (!n || n.kind !== 'sketch' || n.status !== 'open' || n.comment !== last.comment || n.reply) return
-    const el = elementFor(n)
-    if (!el?.isConnected) return
-    const r = el.getBoundingClientRect()
-    const l = r.left + scrollX
-    const t = r.top + scrollY
-    setDraft(n.strokes.map((s) => s.map(([fx, fy, ...rest]) => [l + r.width * fx, t + r.height * fy, ...rest])))
-    setDraftInk(n.strokes.map((_, i) => n.colors?.[i] ?? null))
-    setDraftNotes(n.strokes.map((_, i) => n.strokeComments?.[i] ?? (n.strokes.length === 1 ? n.comment : '')))
-    notesApi.remove(n.id)
-  }, [drawing]) // eslint-disable-line react-hooks/exhaustive-deps
+    if (!drawing) saveSketchRef.current?.('')
+  }, [drawing])
 
   // Notes on a ruler guide hang on the body, at the point on the guide where it was clicked, with the
   // guide itself ({ id, dir, at }) kept in the note. A guide reads as its position, e.g. "Guide Y 240".
@@ -2471,6 +2525,23 @@ export default function Scootch({ notesApi: notesUrl = '/api/notes', tokens, tab
   // A live adjustment and its saved note are the same item: show the live one
   const livePaths = new Set([...groups.map((g) => cssPath(g.el)), ...changedControls.map((g) => controlPath(g.name))])
 
+  // The drawings on the page (sketch notes still open), oldest first, numbered: Drawing 1, Drawing 2...
+  const drawings = notes
+    .filter((n) => n.kind === 'sketch' && n.status !== 'resolved' && n.strokes?.length)
+    .sort((a, b) => (Date.parse(a.at) || 0) - (Date.parse(b.at) || 0))
+    .map((n, i) => ({ ...n, n: i + 1 }))
+  const drawingNo = (id) => drawings.find((d) => d.id === id)?.n
+  // A saved drawing's stroke taken back: the drawing keeps the rest, or goes once it has none
+  const removeSavedStroke = (d, i) => {
+    setStrokeSel(null)
+    setStrokeHover(null)
+    if (d.strokes.length === 1) return notesApi.remove(d.id)
+    notesApi.update(d.id, {
+      strokes: d.strokes.filter((_, j) => j !== i),
+      ...(d.colors && { colors: d.colors.filter((_, j) => j !== i) }),
+    })
+  }
+
   // One numbered list: open notes and adjusted elements, oldest first. Resolved notes leave the list;
   // they stay under their element's Comment section (with the reply and Reopen).
   const items = [
@@ -2532,6 +2603,14 @@ export default function Scootch({ notesApi: notesUrl = '/api/notes', tokens, tab
 
   // A marker or list item: back to Inspect on its element (or its ruler guide); a note opens in the comment box
   const openItem = (it) => {
+    // A drawing: the draw panel, with its group open
+    if (it.kind === 'sketch' && canDraw) {
+      setGuide(null)
+      setSelected(null)
+      setOpenDrawing(it.id)
+      setDrawing(true)
+      return
+    }
     // A control group's changes: back to Inspect, where its section is (on its element, if it has one)
     const group = it.control ?? controlGroups.find((g) => g.name === it.note?.control)
     if (group || it.note?.control) {
@@ -2565,7 +2644,7 @@ export default function Scootch({ notesApi: notesUrl = '/api/notes', tokens, tab
       if (it.kind === 'change') lines.push(`${it.n}. ${changesText(it.group.list, savedWhere(cssPath(it.group.el))).trim()}`)
       else if (it.kind === 'control') lines.push(`${it.n}. ${controlNoteText(it.control, savedWhere(controlPath(it.control.name))).replace(/^1\. /, '')}`)
       else {
-        lines.push(`${it.n}. ${it.kind === 'sketch' ? 'Sketch on ' : ''}${it.note.components ? it.note.components + ' — ' : ''}${it.note.short}: ${it.comment}`, `   path: ${it.note.path}`)
+        lines.push(`${it.n}. ${it.kind === 'sketch' ? `Drawing ${drawingNo(it.id) ?? ''} on `.replace('  ', ' ') : ''}${it.note.components ? it.note.components + ' — ' : ''}${it.note.short}: ${it.comment}`, `   path: ${it.note.path}`)
         // A saved adjustment's text has its own "at:" line already
         if (atLine(it.note) && !it.comment?.includes('\n   at: ')) lines.push(atLine(it.note))
       }
@@ -2606,7 +2685,7 @@ export default function Scootch({ notesApi: notesUrl = '/api/notes', tokens, tab
         onClose={bar ? undefined : () => setActive(false)}
         bare={bar}
         dockOff={bar && !panelShows}
-        changes={listOpen}
+        changes={!drawing && listOpen}
         onChanges={
           openCount > 0
             ? () => {
@@ -2622,7 +2701,7 @@ export default function Scootch({ notesApi: notesUrl = '/api/notes', tokens, tab
           setTab('inspect')
         }}
         theme={theme}
-        onTheme={embed ? flipTheme : undefined}
+        onTheme={embed || bar ? flipTheme : undefined} /* the bottom bar keeps it beside dock; the side panel has it in Settings */
         settings={!drawing && settingsOpen}
         onSettings={
           embed
@@ -2687,7 +2766,7 @@ export default function Scootch({ notesApi: notesUrl = '/api/notes', tokens, tab
       {active && <HoverBoxes selected={selected} pickable={pickable} />}
       {active && selected && <Boxes el={selected} kind="selected" record={record} />}
       {/* Only while inspecting; closed, the count on the pill says what's open */}
-      {active && canDraw && <Sketches notes={notes} draft={draft} drawing={drawing} onDraft={setDraft} canStart={embed ? (el) => pickableRef.current(el) : undefined} ink={settings.ink} draftInk={draftInk} onDraftInk={setDraftInk} hoverStroke={strokeHover} selectedStroke={strokeSel} />}
+      {active && canDraw && <Sketches notes={notes} draft={draft} drawing={drawing} onDraft={setDraft} canStart={embed ? (el) => pickableRef.current(el) : undefined} ink={ink} draftInk={draftInk} onDraftInk={setDraftInk} hoverStroke={strokeHover} selectedStroke={strokeSel} />}
       {active && <Markers items={items} activeId={focusNote} onOpen={openItem} />}
 
       {isDocked && <DockHandle width={dockWidth} setWidth={setDockWidth} />}
@@ -2744,34 +2823,29 @@ export default function Scootch({ notesApi: notesUrl = '/api/notes', tokens, tab
           {/* Drawing: just the drawing. Nothing can be picked meanwhile, so inspecting, the tabs and the
               list stay out of the way until it stops */}
           {!drawing && !listOpen && !settingsOpen && <PanelTabs tabs={tabs} tabId={tabId} onTab={setTab} />}
-          {drawing && <DrawBar ink={settings.ink} onInk={(v) => setSetting('ink', v)} />}
-          {drawing && draft.length > 0 && (
-            <StrokeList
-              inks={draft.map((_, i) => draftInk[i] ?? null)}
-              comments={draft.map((_, i) => draftNotes[i] ?? '')}
-              onComment={(i, text) => setDraftNotes((c) => Object.assign([...c], { [i]: text }))}
-              selected={strokeSel}
-              onSelect={setStrokeSel}
-              onHover={setStrokeHover}
-              onRemove={(i) => {
+          {drawing && <DrawBar ink={ink} onInk={setInk} />}
+          {drawing ? (
+            <DrawPanel
+              drawings={drawings}
+              openId={openDrawing}
+              onOpen={setOpenDrawing}
+              draftInks={draft.map((_, i) => draftInk[i] ?? null)}
+              draftNote={draftNote}
+              onDraftNote={setDraftNote}
+              onSaveDraft={() => setOpenDrawing(saveSketch(''))}
+              onRemoveDraftStroke={(i) => {
                 setStrokeSel(null)
                 setStrokeHover(null)
                 setDraft((d) => d.filter((_, j) => j !== i))
                 setDraftInk((c) => c.filter((_, j) => j !== i))
-                setDraftNotes((c) => c.filter((_, j) => j !== i))
               }}
+              onRemoveStroke={removeSavedStroke}
+              onComment={(id, comment) => notesApi.update(id, { comment })}
+              selected={strokeSel}
+              onSelect={setStrokeSel}
+              onHover={setStrokeHover}
             />
-          )}
-          {drawing && draft.length > 0 && (
-            <footer className="sc-foot">
-              <div className="sc-actions">
-                <button className="sc-btn" onClick={() => (clearDraft(), setStrokeSel(null), setStrokeHover(null))} title="Take every stroke off the page">
-                  Clear
-                </button>
-              </div>
-            </footer>
-          )}
-          {drawing ? null : settingsOpen ? (
+          ) : settingsOpen ? (
             <ScrollArea className="sc-scroll-area">
               <SettingsPage
                 settings={settings}
@@ -2795,13 +2869,17 @@ export default function Scootch({ notesApi: notesUrl = '/api/notes', tokens, tab
                     ? it.label
                     : it.kind === 'saved'
                       ? it.comment.split('\n')[0].replace(/^\d+\.\s*/, '')
-                      : it.comment,
+                      : it.kind === 'sketch'
+                        ? `Drawing ${drawingNo(it.id) ?? ''}`.trim()
+                        : it.comment,
                 detail:
                   it.kind === 'change'
                     ? it.group.list.map((ch) => `${propLabel(ch)} → ${toLabel(ch)}`).join(' · ')
                     : it.kind === 'control'
                       ? controlChangesText(it.control).join(' · ')
-                      : `${it.kind === 'saved' ? 'Adjustments (saved)' : it.kind === 'sketch' ? `Sketch on ${it.label}` : it.label}${it.el || it.note?.control ? '' : ' · element not on the page'}`,
+                      : it.kind === 'sketch'
+                        ? it.comment || undefined
+                        : `${it.kind === 'saved' ? 'Adjustments (saved)' : it.label}${it.el || it.note?.control ? '' : ' · element not on the page'}`,
               }))}
               onOpen={(row) => openItem(items.find((it) => it.id === row.id))}
             />
@@ -2849,7 +2927,7 @@ export default function Scootch({ notesApi: notesUrl = '/api/notes', tokens, tab
                   <div className="sc-scroll">
                     <CommentBox
                       key={cssPath(selected)}
-                      notes={notes.filter((n) => n.path === cssPath(selected) && !n.guide)}
+                      notes={notes.filter((n) => n.path === cssPath(selected) && !n.guide && n.kind !== 'sketch')}
                       focusId={focusNote}
                       onAdd={(text) => notesApi.add(selected, spot.fx, spot.fy, text)}
                       onUpdate={notesApi.update}
@@ -2865,6 +2943,15 @@ export default function Scootch({ notesApi: notesUrl = '/api/notes', tokens, tab
             </>
           )}
 
+          {drawing && draft.length > 0 && (
+            <footer className="sc-foot">
+              <div className="sc-actions">
+                <button className="sc-btn" onClick={() => (clearDraft(), setStrokeSel(null), setStrokeHover(null))} title="Take the drawing being made off the page">
+                  Clear
+                </button>
+              </div>
+            </footer>
+          )}
           {!drawing && !settingsOpen && (items.length > 0 || note || notesApi.error) && (
             <PanelFoot
               onCopy={items.length > 0 ? copy : null}
@@ -2883,4 +2970,4 @@ export default function Scootch({ notesApi: notesUrl = '/api/notes', tokens, tab
 
 // The panel's pieces, exported so the panel and the pill can be laid out on a page (the design system's
 // own site shows them that way). They aren't part of the package: index.jsx doesn't export them.
-export { applyChange, ChangesList, DrawBar, StrokeList, ElementHead, ElementSections, EmptyHint, PanelBar, PanelFoot, PanelScroll, PanelTabs, PillContent, useForceUpdate, usePageTheme }
+export { applyChange, ChangesList, DrawBar, DrawPanel, ElementHead, ElementSections, EmptyHint, PanelBar, PanelFoot, PanelScroll, PanelTabs, PillContent, useForceUpdate, usePageTheme }

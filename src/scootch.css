@@ -3032,6 +3032,10 @@ html[data-scootch-active] .sc-ui-positioner {
   gap: var(--sc-space-8);
 }
 
+.sc-drawing {
+  gap: var(--sc-space-8);
+}
+
 .sc-stroke-item {
   display: flex;
   flex-direction: column;
@@ -3051,7 +3055,7 @@ html[data-scootch-active] .sc-ui-positioner {
 }
 
 .sc-stroke-item[data-selected] .sc-stroke-name {
-  color: var(--sc-accent);
+  font-weight: var(--sc-weight-semibold);
 }
 
 .sc-ink-value {
@@ -3240,6 +3244,14 @@ html[data-scootch-active] .sc-ui-positioner {
   right: var(--sc-space-6);
   bottom: var(--sc-space-6);
   width: 28%;
+}
+
+.sc-panel[data-theme='dark'] .sc-layout[aria-checked='true'] {
+  background: var(--sc-grey-8);
+}
+
+.sc-panel[data-theme='dark'] :is(.sc-layout-panel, .sc-layout-bar) {
+  background: var(--sc-grey-20);
 }
 
 .sc-panel:not([data-embed]) .sc-draw-bar:last-child {
@@ -3466,13 +3478,9 @@ html[data-sc-resizing] * {
   padding-top: var(--sc-space-4);
 }
 
-.sc-control-group > .sc-control {
-  padding-left: var(--sc-space-8);
-}
-
 .sc-control {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
   align-items: center;
   gap: var(--sc-space-4);
   min-height: var(--sc-control-height);
@@ -3488,10 +3496,6 @@ html[data-sc-resizing] * {
   font: var(--sc-text-label);
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.sc-control[data-kind] {
-  grid-template-columns: minmax(0, 1fr);
 }
 
 .sc-control[data-kind='text'] > .sc-control-label {

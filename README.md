@@ -14,7 +14,7 @@ The bar has three groups, with a short line between each. On the left, the panel
 
 - **List:** every note and adjustment (below). Greyed out until there's one.
 - **Inspect (⇧V):** click any element to see and adjust its values. The panel is here whenever it isn't on another one.
-- **Draw (⇧P):** sketch over the page. Each stroke is listed, to comment on, pick out on the page or take back (⌘Z takes back the last), and **Clear** takes them all. Stopping saves the sketch as a note pinned to the element under it, with its strokes, and it shows there again next time. Drawing again straight after picks the same sketch back up.
+- **Draw (⇧P):** sketch over the page. The strokes add up to one drawing, with one comment for all of them: Enter in the comment (or stopping) saves it, pinned to the element under it. The draw panel keeps every drawing as a group (Drawing 1, Drawing 2…) with its strokes, to pick out on the page or take back (⌘Z takes back the last), and its comment, to change. The list shows each drawing as one line; clicking it, or its marker, opens its group in the draw panel.
 
 In the middle, the views: how the panel and page are shown. (Light or dark is in Settings, or ⇧T.)
 
