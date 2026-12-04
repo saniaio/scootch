@@ -14,14 +14,13 @@ The bar at the top has two groups. On the left, the panels, one at a time:
 
 - **List:** every note and adjustment (below). Greyed out until there's one.
 - **Inspect (⇧V):** click any element to see and adjust its values. The panel is here whenever it isn't on another one.
-- **Draw (⇧P):** sketch over the page. The sketch is saved as a note pinned to the element under it, with its strokes, and shows there again next time.
+- **Draw (⇧P):** sketch over the page. Each stroke is listed, to comment on, pick out on the page or take back, and **Clear** takes them all. Stopping saves the sketch as a note pinned to the element under it, with its strokes, and it shows there again next time. Drawing again straight after picks the same sketch back up.
 - **Settings (⇧,):** the gear (below).
 
-On the right, after a short line, the views: how the panel and page are shown.
+On the right, after a short line, the views: how the panel and page are shown. (Light or dark is in Settings, or ⇧T.)
 
 - **Rulers (⇧R):** rulers on the top and left edges, like Figma. They push the page in rather than cover it (sticky elements move down to clear the top ruler). Drag a guide out of a ruler, drag it to move it (it snaps to the selected element's edges and centre), or drag it back onto the ruler to remove it. Double-click the corner to clear them all.
 - **Dock (⇧D):** the panel sits beside the page at full height, like the browser's inspect panel, so nothing is hidden under it. Drag its left edge to resize it. Docked, the page lays out as it would in a window as narrow as the page: the width conditions in its stylesheets' `@media` rules move up by the dock's width, and go back when you undock or close Scootch. `vw` and `vh` units, and `matchMedia()` in your own scripts, still see the whole window. Floating, drag the panel by its bar: its home on the right edge shows while you drag, and it snaps back there when dropped near it.
-- **Theme:** switches the panel between light and dark. It changes the panel only, never your page.
 - **Close.**
 
 Leave notes pinned to elements from the comment box under the values. Adjustments save themselves as notes too, one per element, kept up to date as you tweak. Notes and adjusted elements get numbered markers on the page and one numbered list: open it with **View all** at the bottom of the panel, or the list icon in the bar. Click an item to go to it. **Copy** copies them all as text; **Reset**, in the list, undoes every adjustment and marks every note resolved.
@@ -191,7 +190,7 @@ function Card() {
 
 The gear, last of the bar's tools, opens Settings. They're remembered in your browser.
 
-- **Theme:** Page (the default) follows your page's light or dark. The sun and moon in the bar pick Light or Dark for the panel, and that holds until you set it back to Page.
+- **Theme:** Page (the default) follows your page's light or dark. Light or Dark keeps the panel in one, until you set it back to Page. ⇧T flips between them. It changes the panel only, never your page.
 - **Units:** what font size and line height show in: px, rem or em. Each field can still switch on its own.
 - **Wiggle to hide:** hold ⌘ and shake the mouse left and right (2 shakes by default, or 3, or off) to hide Scootch completely, pill and all, for a demo or a screen share. It stays hidden through reloads. Shake again to bring it back as it was (open if it was open), or press ⌥I to bring it back open.
 - **Block interactions:** what doesn't react while Scootch is open, so a click only selects: links, buttons and hovers (all three by default). An unblocked link or button works as usual and is selected too. Hovers are held still by making your page's `:hover` rules match nothing but Scootch while it's open, and put back when it closes. Hold **⌥** to use the page as usual for a moment.
@@ -228,7 +227,7 @@ To show Scootch working on a public page (its own website does this), mount `Sco
 ```jsx
 import { ScootchEmbed } from 'scootch'
 
-<div style={{ width: 360, height: 720 }}>
+<div style={{ width: 344, height: 720 }}>
   <ScootchEmbed scope=".hero" select=".hero-intro" theme="dark" tools={['draw', 'rulers']} />
 </div>
 ```

@@ -33,6 +33,7 @@ import {
   declaredValue,
   describe,
   firstFamily,
+  newId,
   fontTokens,
   hasOwnText,
   projectFonts,
@@ -1092,7 +1093,7 @@ const EDGE = 8 // dragged freely, the pill and the panel keep this much of the w
 // than the panel. The CSS has the same two numbers (--sc-edge in scootch.css): change both together.
 const PILL_EDGE = 12
 const PANEL_EDGE = 8
-const PANEL_WIDTH = 360 // floating; fixed (--size-360 in the CSS)
+const PANEL_WIDTH = 344 // floating; fixed (--size-344 in the CSS)
 // The window without its scrollbars: what CSS right / bottom measure from
 const viewport = () => ({ W: document.documentElement.clientWidth, H: document.documentElement.clientHeight })
 
@@ -1266,7 +1267,7 @@ function usePersisted(key, initial) {
 
 // Docked, the panel takes the right edge at full height and the page narrows beside it.
 // Its left edge has a resize handle like the system's ResizeHandle: a hit area straddling the edge with
-// a small grip that grows on hover. Drag it; the arrow keys step 20px; double-click goes back to 360.
+// a small grip that grows on hover. Drag it; the arrow keys step 20px; double-click goes back to 344.
 // It sits outside the panel (which clips), fixed on the panel's edge.
 const DOCK_MIN = 320
 const DOCK_DEFAULT = PANEL_WIDTH
@@ -1466,7 +1467,7 @@ function InkPicker({ ink, onInk }) {
 function PanelBar({ changes, onChanges, inspecting, onInspect, drawing, onDrawing, rulers, onRulers, docked, onDocked, onClose, theme, onTheme, settings, onSettings, grab, embed }) {
   // Two groups, a short line between them. On the left, the panels: what the panel shows, one at a time
   // (the list, inspecting, drawing, settings). On the right, the views: how it's shown (rulers, docked or
-  // floating, light or dark, and close). onChanges: null greys the list's button (nothing in it yet); left out, there's none.
+  // floating, light or dark when embedded (the full Scootch has it in Settings), and close). onChanges: null greys the list's button (nothing in it yet); left out, there's none.
   // onInspect / onDrawing / onRulers: their buttons show only when given (embedded, only the tools it was given)
   return (
     <div className="sc-bar" data-grab={grab ? '' : undefined} {...grab}>
@@ -1520,7 +1521,7 @@ function PanelBar({ changes, onChanges, inspecting, onInspect, drawing, onDrawin
           </button>
         )}
         {onTheme && (
-          <button className="sc-icon" title={theme === 'dark' ? 'Light mode' : 'Dark mode'} aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'} onClick={onTheme}>
+          <button className="sc-icon" title={theme === 'dark' ? 'Light mode (⇧T)' : 'Dark mode (⇧T)'} aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'} onClick={onTheme}>
             {theme === 'dark' ? <Sun size={16} /> : <Moon size={16} />}
           </button>
         )}
@@ -1801,6 +1802,8 @@ export default function Scootch({ notesApi: notesUrl = '/api/notes', tokens, tab
   const setSetting = useCallback((key, value) => saveSettings((s) => ({ ...cleanSettings(s), [key]: value })), [saveSettings])
   const [embedTheme, setEmbedTheme] = usePersisted('scootch-embed-theme', 'page')
   const [theme, flipTheme] = useThemeChoice(embed ? embedTheme : settings.theme, embed ? setEmbedTheme : (v) => setSetting('theme', v), startTheme ?? pageRead)
+  const flipThemeRef = useRef(flipTheme)
+  flipThemeRef.current = flipTheme
   // Hidden by the wiggle: no pill and no panel, through reloads, until a wiggle or ⌥I brings it back
   const [hiddenOn, setHidden] = usePersisted('scootch-hidden', false)
   const hidden = !embed && hiddenOn === true
@@ -1994,6 +1997,11 @@ export default function Scootch({ notesApi: notesUrl = '/api/notes', tokens, tab
         setDrawing(false)
         setTab('inspect')
       }
+      // ⇧T flips the panel between light and dark (embedded too)
+      if (shifted && e.code === 'KeyT') {
+        e.preventDefault()
+        flipThemeRef.current()
+      }
       // ⇧D docks the panel beside the page, or floats it again
       if (!embed && shifted && e.code === 'KeyD') {
         e.preventDefault()
@@ -2085,7 +2093,10 @@ export default function Scootch({ notesApi: notesUrl = '/api/notes', tokens, tab
     // Each stroke's comment, and together the sketch's: one stroke's as it is, several numbered by stroke
     const said = draft.map((_, i) => (draftNotes[i] ?? '').trim())
     const comment = text || (draft.length === 1 ? said[0] : said.map((c, i) => c && `Stroke ${i + 1}: ${c}`).filter(Boolean).join('\n'))
+    const id = newId('n-')
+    lastSketch.current = { id, comment }
     notesApi.add(el, fx, fy, comment, 'sketch', {
+      id,
       strokes,
       ...(colors.some(Boolean) && { colors }),
       ...(said.some(Boolean) && { strokeComments: said }),
@@ -2094,11 +2105,27 @@ export default function Scootch({ notesApi: notesUrl = '/api/notes', tokens, tab
   }
   // Stopping drawing (⇧P, ⇧V, Esc, the pen, closing Scootch) puts the sketch straight into the list, with no
   // comment: it can have one later, on its element, like any note. Nothing waits in the panel.
+  // Drawing again picks that sketch back up: its strokes are listed and can be taken back, and it's saved
+  // again when drawing stops. Only while it's as it was left (still open, its comment not changed since).
+  const lastSketch = useRef(null) // { id, comment } of the sketch saved last
   const saveSketchRef = useRef(saveSketch)
   saveSketchRef.current = draft.length ? saveSketch : null
   useEffect(() => {
-    if (!drawing) saveSketchRef.current?.('')
-  }, [drawing])
+    if (!drawing) return saveSketchRef.current?.('')
+    const last = lastSketch.current
+    const n = last && notesRef.current.find((x) => x.id === last.id)
+    lastSketch.current = null
+    if (!n || n.kind !== 'sketch' || n.status !== 'open' || n.comment !== last.comment || n.reply) return
+    const el = elementFor(n)
+    if (!el?.isConnected) return
+    const r = el.getBoundingClientRect()
+    const l = r.left + scrollX
+    const t = r.top + scrollY
+    setDraft(n.strokes.map((s) => s.map(([fx, fy, ...rest]) => [l + r.width * fx, t + r.height * fy, ...rest])))
+    setDraftInk(n.strokes.map((_, i) => n.colors?.[i] ?? null))
+    setDraftNotes(n.strokes.map((_, i) => n.strokeComments?.[i] ?? (n.strokes.length === 1 ? n.comment : '')))
+    notesApi.remove(n.id)
+  }, [drawing]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Notes on a ruler guide hang on the body, at the point on the guide where it was clicked, with the
   // guide itself ({ id, dir, at }) kept in the note. A guide reads as its position, e.g. "Guide Y 240".
@@ -2527,7 +2554,7 @@ export default function Scootch({ notesApi: notesUrl = '/api/notes', tokens, tab
               setTab('inspect')
             }}
             theme={theme}
-            onTheme={flipTheme}
+            onTheme={embed ? flipTheme : undefined}
             settings={!drawing && settingsOpen}
             onSettings={
               embed
@@ -2561,6 +2588,15 @@ export default function Scootch({ notesApi: notesUrl = '/api/notes', tokens, tab
                 setDraftNotes((c) => c.filter((_, j) => j !== i))
               }}
             />
+          )}
+          {drawing && draft.length > 0 && (
+            <footer className="sc-foot">
+              <div className="sc-actions">
+                <button className="sc-btn" onClick={() => (clearDraft(), setStrokeSel(null), setStrokeHover(null))} title="Take every stroke off the page">
+                  Clear
+                </button>
+              </div>
+            </footer>
           )}
           {drawing ? null : settingsOpen ? (
             <ScrollArea className="sc-scroll-area">

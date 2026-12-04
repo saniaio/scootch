@@ -4,7 +4,7 @@
 // remembered in this browser. Scootch keeps their state (useSettings) and passes it here; this file holds
 // the page, the wiggle that hides Scootch, and the blocking of the page's hovers.
 import { createContext, useEffect, useRef, useState } from 'react'
-import { Check as Tick, Copy, Info, Select, Tooltip } from './system/index'
+import { Check as Tick, Copy, Info, Moon, Select, Sun, Tooltip } from './system/index'
 import { VERSION } from './version'
 
 // ---- The wiggle: hold ⌘ and shake the mouse left and right to hide Scootch, or bring it back ----
@@ -120,7 +120,7 @@ export const BLOCKS = [
   ['hovers', 'Hovers'],
 ]
 export const DEFAULT_SETTINGS = {
-  theme: 'page', // 'page' follows the page; the bar's sun / moon picks 'light' or 'dark'
+  theme: 'page', // 'page' follows the page; or 'light' / 'dark' (embedded, the bar's sun / moon picks one)
   units: 'px', // what font size and line height show in
   wiggle: 2, // shakes to hide Scootch, or 0 for off
   block: ['links', 'buttons', 'hovers'],
@@ -236,6 +236,7 @@ const SHORTCUTS = [
   ['Settings', ['⇧', ',']],
   ['Rulers', ['⇧', 'R']],
   ['Dock', ['⇧', 'D']],
+  ['Light or dark', ['⇧', 'T']],
   ['Deselect', ['Esc']],
   ['Use the page', ['[hold]', '⌥']],
   ['Show or hide', ['⌘', '[wiggle]']],
@@ -281,10 +282,14 @@ export default function SettingsPage({ settings, set, mcp = null }) {
       <Section title="Preferences">
         <Choice
           label="Theme"
-          help="Page follows the page’s light or dark. The sun and moon in the bar pick one for the panel."
+          help="Page follows the page’s light or dark. Light or Dark keeps the panel in one. ⇧T flips between them."
           value={s.theme}
           onChange={(v) => set('theme', v)}
-          options={[['page', 'Page'], ['light', 'Light'], ['dark', 'Dark']]}
+          options={[
+            ['page', 'Page'],
+            ['light', <span className="sc-option-icon"><Sun size={12} />Light</span>],
+            ['dark', <span className="sc-option-icon"><Moon size={12} />Dark</span>],
+          ]}
         />
         <Choice
           label="Units"
